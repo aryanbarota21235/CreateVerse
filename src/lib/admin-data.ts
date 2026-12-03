@@ -6,7 +6,7 @@ import type { Enquiry, Plan, Signup } from "@/lib/reviews/types";
 // ---------- plans ----------
 
 /** Fills fields added after a plan was first saved. */
-const normalizePlan = (p: Plan): Plan => ({ ...p, features: p.features ?? [], popular: p.popular ?? false, description: p.description ?? "" });
+const normalizePlan = (p: Plan): Plan => ({ ...p, offering: p.offering ?? "qr", features: p.features ?? [], popular: p.popular ?? false, description: p.description ?? "" });
 
 export const listPlans = async () => (await db.list<Plan>("plans")).map(normalizePlan);
 

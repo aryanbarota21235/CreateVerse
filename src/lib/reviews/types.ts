@@ -55,6 +55,13 @@ export const CLIENT_OFFERING_LABELS: Record<ClientOffering, string> = {
   replies: "Google replies only",
   both: "Review QR and replies",
 };
+/** Short names for the service switch on the website and the admin plan groups. */
+export const OFFERING_SHORT: Record<ClientOffering, string> = { qr: "Review QR", replies: "Auto-replies", both: "QR + Auto-replies" };
+export const OFFERING_BLURB: Record<ClientOffering, string> = {
+  qr: "A counter QR: customers scan, pick a review in their language and post it on Google.",
+  replies: "Every new Google review gets a polite reply from your business, every day.",
+  both: "More reviews from the QR, and every one of them answered.",
+};
 
 export interface ReviewBusiness {
   id: string;
@@ -113,6 +120,8 @@ export interface ReviewEvent {
 export interface Plan {
   id: string;
   createdAt: string;
+  /** What the client gets on this plan. Plans saved before services existed are Review QR plans. */
+  offering: ClientOffering;
   name: string;
   priceInr: number;
   months: number;
@@ -137,6 +146,8 @@ export interface Signup {
   category: string;
   city: string;
   mapsLink: string;
+  /** The service picked on the website. Sign-ups from before services existed are Review QR. */
+  offering?: ClientOffering;
   planId: string;
   branches: number;
   message: string;

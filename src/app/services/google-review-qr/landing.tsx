@@ -6,7 +6,8 @@ import { Minus, Plus, Star } from "lucide-react";
 import Demo from "./demo";
 import PlanCards from "./plan-cards";
 import ReviewQrPlans from "@/components/review-qr-plans";
-import type { PublicPlan } from "./plan-format";
+import { SERVICE_LINE, defaultService, servicesOf, type PublicPlan, type Service } from "./plan-format";
+import ServiceSwitch from "./service-switch";
 
 export type { PublicPlan };
 
@@ -54,6 +55,10 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, []);
 
+  // The pricing switch: QR code / Auto-replies / Both. Each shows its own plans.
+  const services = servicesOf(plans);
+  const [service, setService] = useState<Service>(defaultService(plans));
+  const shown = plans.filter((p) => p.offering === service);
   const choose = (id: string) => setPopup(id);
 
   return (
@@ -152,8 +157,14 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
         <div className="container-site">
           <div className="max-w-2xl">
             <h2 className={`${DISPLAY} text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>Simple plans. Pay after we call you.</h2>
-            <p className="mt-4 text-[#102A43]/70">Pick a plan and send the form. We confirm on a call, you pay by UPI or bank transfer, and your QR code goes live.</p>
+            <p className="mt-4 text-[#102A43]/70">Pick what you need and send the form. We confirm on a call, you pay by UPI or bank transfer, and your service starts.</p>
           </div>
+          {services.length > 1 && (
+            <div className="mt-8">
+              <ServiceSwitch services={services} value={service} onChange={setService} />
+            </div>
+          )}
+          {plans.length > 0 && <p className="mt-4 max-w-2xl text-[15px] text-[#102A43]/75">{SERVICE_LINE[service]}</p>}
 
           {plans.length === 0 ? (
             <div className="mt-10 rounded-3xl bg-white p-8 ring-1 ring-[#102A43]/10">
@@ -164,8 +175,8 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
               </button>
             </div>
           ) : (
-            <div id="plan-cards" className="mt-10">
-              <PlanCards plans={plans} onChoose={choose} />
+            <div id="plan-cards" className="mt-8">
+              <PlanCards key={service} plans={shown} onChoose={choose} />
             </div>
           )}
         </div>
@@ -190,7 +201,7 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
         </div>
       </section>
 
-      {popup !== null && <ReviewQrPlans onClose={close} initial={data} startPlanId={popup === "plans" ? undefined : popup} />}
+      {popup !== null && <ReviewQrPlans onClose={close} initial={data} startPlanId={popup === "plans" ? undefined : popup} startService={service} />}
     </div>
   );
 }

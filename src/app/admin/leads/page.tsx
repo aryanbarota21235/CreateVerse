@@ -10,7 +10,7 @@ export default async function LeadsPage() {
   const [signups, plans, enquiries] = await Promise.all([listSignups(), listPlans(), listEnquiries()]);
   return (
     <>
-      <PageHead title="Leads" sub="People waiting for a call. Review QR sign-ups can be turned into clients; tick website enquiries Done once called." />
+      <PageHead title="Leads" sub="People waiting for a call. Sign-ups can be turned into clients; tick website enquiries Done once called." />
       <div className="space-y-5">
         <SignupsView signups={signups} plans={plans} />
         <EnquiriesView enquiries={enquiries} />

@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { FIELD, LABEL } from "@/lib/reviews/look";
-import { CLIENT_OFFERINGS, CLIENT_OFFERING_LABELS, MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, inr, slugify, type ClientOffering, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
+import { MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, slugify, type ClientOffering, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
+import { ServicePlanPicker } from "./service-plan";
 
 export type BusinessForm = {
   name: string;
@@ -56,7 +57,6 @@ export default function BusinessDialog({
   slugLocked,
   note,
   initialLink,
-  qrSignup = false,
   onClose,
 }: {
   title: string;
@@ -70,13 +70,13 @@ export default function BusinessDialog({
   note?: React.ReactNode;
   /** A Google link from a sign-up form, read automatically when the dialog opens */
   initialLink?: string;
-  qrSignup?: boolean;
   onClose: () => void;
 }) {
   const [f, setF] = useState(initial);
   const [slugTouched, setSlugTouched] = useState(Boolean(slugLocked));
   const { run, busy, error } = useAction();
   const qrEnabled = hasReviewQr(f);
+  const editing = method === "PATCH";
 
   const [glink, setGlink] = useState(
     initialLink || initial.reviewUrl || (initial.placeId ? `https://search.google.com/local/writereview?placeid=${initial.placeId}` : ""),
@@ -146,7 +146,7 @@ export default function BusinessDialog({
     setOtherLang("");
   }
 
-  const set = (k: Exclude<keyof BusinessForm, "languages" | "offering">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const set = (k: Exclude<keyof BusinessForm, "languages" | "offering" | "planId">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const v = e.target.value;
     setF((p) => ({ ...p, [k]: v, ...(k === "name" && !slugTouched ? { slug: slugify(v) } : {}) }));
   };
@@ -160,7 +160,10 @@ export default function BusinessDialog({
       link = await checkLink(glink);
       if (!link) return;
     }
-    if (await run(url, method, { ...f, ...(link ?? {}), ...(!qrEnabled && method === "POST" ? { slug: "" } : {}) })) onClose();
+    // Service and plan change only in their own dialog, so editing details never moves a client to another plan.
+    const details = Object.fromEntries(Object.entries(f).filter(([k]) => k !== "offering" && k !== "planId"));
+    const payload = editing ? details : { ...f, ...(!qrEnabled ? { slug: "" } : {}) };
+    if (await run(url, method, { ...payload, ...(link ?? {}) })) onClose();
   }
 
   const hint = "mt-1 text-xs text-slate-500";
@@ -175,11 +178,9 @@ export default function BusinessDialog({
           <label className={LABEL} htmlFor="b-name">Business name</label>
           <input id="b-name" required autoFocus value={f.name} onChange={set("name")} className={FIELD} placeholder="Sharma Sweets" />
         </div>
-        {!qrSignup && <div>
-          <label className={LABEL} htmlFor="b-offering">CreateVerse services</label>
-          <select id="b-offering" value={f.offering} onChange={(e) => setF((previous) => ({ ...previous, offering: e.target.value as ClientOffering }))} className={FIELD}>
-            {CLIENT_OFFERINGS.map((offering) => <option key={offering} value={offering}>{CLIENT_OFFERING_LABELS[offering]}</option>)}
-          </select>
+        {!editing && <div className={group}>
+          <ServicePlanPicker offering={f.offering} planId={f.planId} plans={plans} onChange={(v) => setF((p) => ({ ...p, ...v }))} />
+          {qrEnabled && <p className={hint}>The QR goes live once you record a payment.</p>}
         </div>}
         <div>
           <label className={LABEL} htmlFor="b-cat">Category</label>
@@ -201,7 +202,7 @@ export default function BusinessDialog({
               className="w-full rounded-lg bg-transparent px-1 py-2 outline-none"
             />
           </div>
-          {slugLocked && f.slug !== slugLocked && <p className="mt-1 text-xs font-medium text-amber-700">Printed QR codes keep working: the old link forwards to the new one.</p>}
+          {slugLocked && !slugLocked.startsWith("client-") && f.slug !== slugLocked && <p className="mt-1 text-xs font-medium text-amber-700">Printed QR codes keep working: the old link forwards to the new one.</p>}
         </div>}
 
         <div className={group}>
@@ -222,16 +223,6 @@ export default function BusinessDialog({
           </div>
         </div>
 
-        <div>
-          <label className={LABEL} htmlFor="b-plan">Plan</label>
-          <select id="b-plan" value={f.planId} onChange={set("planId")} className={FIELD}>
-            <option value="">No plan yet</option>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>{p.name} · {inr(p.priceInr)} / {p.months} mo</option>
-            ))}
-          </select>
-          {qrEnabled && <p className={hint}>The QR goes live once you record a payment.</p>}
-        </div>
         <div>
           <label className={LABEL} htmlFor="b-city">City</label>
           <input id="b-city" value={f.city} onChange={set("city")} className={FIELD} />

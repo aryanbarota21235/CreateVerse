@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/admin-auth";
+import { listPlans } from "@/lib/admin-data";
 import {
   ENQUIRY_STATUSES,
   CLIENT_OFFERINGS,
   PAYMENT_METHODS,
   MAX_LANGUAGES,
   SIGNUP_STATUSES,
+  OFFERING_SHORT,
+  type ClientOffering,
   slugify,
   type ReviewBusinessInput,
 } from "@/lib/reviews/types";
@@ -105,8 +108,18 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
   return v;
 }
 
+/** A client's plan decides what they get, so it must be a plan for the client's service. */
+export async function assertPlanFits(offering: ClientOffering, planId: string | undefined) {
+  if (!planId) return;
+  const plan = (await listPlans()).find((p) => p.id === planId);
+  if (!plan) throw new BadInput("That plan no longer exists. Pick another one.");
+  if (plan.offering !== offering) {
+    throw new BadInput(`${plan.name} is a ${OFFERING_SHORT[plan.offering]} plan. Pick a ${OFFERING_SHORT[offering]} plan.`);
+  }
+}
+
 export function parsePlan(b: Record<string, unknown>, partial = false) {
-  const v: { name?: string; priceInr?: number; months?: number; description?: string; features?: string[]; popular?: boolean; active?: boolean } = {};
+  const v: { offering?: (typeof CLIENT_OFFERINGS)[number]; name?: string; priceInr?: number; months?: number; description?: string; features?: string[]; popular?: boolean; active?: boolean } = {};
   const has = (k: string) => !partial || k in b;
   if (has("name")) {
     v.name = str(b.name, 60);
@@ -121,6 +134,10 @@ export function parsePlan(b: Record<string, unknown>, partial = false) {
     if (!(v.months >= 1 && v.months <= 60)) throw new BadInput("Months must be between 1 and 60.");
   }
   if (has("description")) v.description = str(b.description, 300);
+  if (has("offering")) {
+    v.offering = oneOf(b.offering, CLIENT_OFFERINGS, "qr");
+    if (b.offering !== undefined && b.offering !== v.offering) throw new BadInput("Pick what this plan includes.");
+  }
   if (has("features")) {
     const raw = Array.isArray(b.features) ? b.features.join("\n") : str(b.features, 2000);
     v.features = raw.split("\n").map((l) => l.trim().slice(0, 120)).filter(Boolean).slice(0, 10);

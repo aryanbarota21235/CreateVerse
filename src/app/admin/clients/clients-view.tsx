@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { Check, ChevronRight, Copy, Download, ExternalLink, FileImage, IndianRupee, MessageSquareReply, Pause, Pencil, Play, Plus, QrCode, Send, RefreshCw, Star, Store, Trash2 } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import {
-  CLIENT_OFFERING_LABELS,
+  OFFERING_SHORT,
   PAYMENT_METHODS,
   hasReviewQr,
   hasReviewReplies,
@@ -21,6 +21,7 @@ import {
 import { Dialog, DialogButtons, Empty, PageHead, Panel, Pill, Problem, Status, TABLE, TD, TH, TR, Tile, fmtDate, useAction, type Tone } from "../ui";
 import BusinessDialog, { formFrom } from "./business-dialog";
 import RepliesDialog from "./replies-dialog";
+import { ServicePlanDialog, plansFor } from "./service-plan";
 import { REPLY_STATUS_TONE as REPLY_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
 const REPLY_NEXT: Record<ReplyStatus, string> = {
   "Connect Google": "Next: send the client a link to connect their Google account.",
@@ -137,7 +138,7 @@ export default function ClientsView({
                         </div>
                       </td>
                       <td className={`${TD} whitespace-nowrap`}>
-                        {CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}
+                        {OFFERING_SHORT[b.offering ?? "qr"]}
                         {replyStatuses[b.id] && <div className="mt-1"><Pill tone={REPLY_TONE[replyStatuses[b.id]]}>Replies: {replyStatuses[b.id]}</Pill></div>}
                       </td>
                       <td className={`${TD} whitespace-nowrap`}>{plan ? plan.name : <span className="text-slate-400">No plan</span>}</td>
@@ -209,7 +210,7 @@ function ClientPanel({
   origin: string;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<"main" | "edit" | "pay" | "reviews" | "replies">("main");
+  const [view, setView] = useState<"main" | "edit" | "service" | "pay" | "reviews" | "replies">("main");
   const [copied, setCopied] = useState(false);
   const [prepNote, setPrepNote] = useState("");
   const act = useAction();
@@ -234,6 +235,7 @@ function ClientPanel({
       />
     );
   }
+  if (view === "service") return <ServicePlanDialog b={b} plans={plans} onClose={() => setView("main")} />;
   if (view === "pay") return <PaymentDialog b={b} plans={plans} onClose={() => setView("main")} />;
   if (view === "reviews") return <SuggestionsDialog b={b} onClose={() => setView("main")} />;
   if (view === "replies") return <RepliesDialog business={b} onClose={() => setView("main")} />;
@@ -260,10 +262,15 @@ function ClientPanel({
 
   return (
     <Dialog title={b.name} onClose={onClose} wide>
-      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-        Services: <span className="font-semibold text-[#102A43]">{CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}</span>
-        <button type="button" onClick={() => setView("edit")} className="text-xs font-semibold text-accent-dim hover:underline">Change</button>
-      </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 ring-1 ring-[#102A43]/[0.06]">
+        <p className="text-sm text-slate-600">
+          <span className="font-semibold text-[#102A43]">{OFFERING_SHORT[b.offering ?? "qr"]}</span>
+          {" · "}
+          {plan ? `${plan.name}, ${inr(plan.priceInr)} for ${plan.months} mo` : <span className="text-slate-400">No plan</span>}
+          {plan && plan.offering !== (b.offering ?? "qr") && <span className="ml-2 text-xs font-medium text-amber-700">This plan is for {OFFERING_SHORT[plan.offering]}. Pick a matching plan.</span>}
+        </p>
+        <button type="button" onClick={() => setView("service")} className={`${PLAIN} h-9 ring-1 ring-slate-200`}>Change service or plan</button>
+      </div>
       {/* QR */}
       {qrEnabled && <div className="flex flex-col gap-5 sm:flex-row">
         {qr ? (
@@ -302,7 +309,6 @@ function ClientPanel({
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
               <Pill tone={SUB_TONE[sub]}>{qrEnabled || sub !== "Active" ? SUB_WORD[sub] : "Paid"}</Pill>
               {b.paidUntil ? `Paid until ${fmtDate(b.paidUntil)}` : "No payment recorded"}
-              {plan && <span className="text-slate-400">({plan.name}, {inr(plan.priceInr)})</span>}
             </p>
           </div>
           <button onClick={() => setView("pay")} className={PRIMARY}>
@@ -486,7 +492,9 @@ function SuggestionsDialog({ b, onClose }: { b: ReviewBusiness; onClose: () => v
   );
 }
 
-function PaymentDialog({ b, plans, onClose }: { b: ReviewBusiness; plans: Plan[]; onClose: () => void }) {
+function PaymentDialog({ b, plans: allPlans, onClose }: { b: ReviewBusiness; plans: Plan[]; onClose: () => void }) {
+  // Only plans for the client's service: a different service is changed from "Change service or plan".
+  const plans = plansFor(allPlans, b.offering ?? "qr", b.planId);
   const plan = plans.find((p) => p.id === b.planId);
   const [f, setF] = useState({
     amountInr: plan ? String(plan.priceInr) : "",
@@ -517,7 +525,7 @@ function PaymentDialog({ b, plans, onClose }: { b: ReviewBusiness; plans: Plan[]
       <p className="mb-4 rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-[#102A43]/[0.06] text-[13px] text-slate-600">
         {stillPaid
           ? `Paid until ${fmtDate(b.paidUntil)}. This adds ${f.months || "…"} month(s) after that.`
-          : `This makes the QR live from today for ${f.months || "…"} month(s).`}
+          : `This makes ${OFFERING_SHORT[b.offering ?? "qr"]} live from today for ${f.months || "…"} month(s).`}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {plans.length > 0 && (

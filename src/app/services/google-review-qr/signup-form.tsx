@@ -3,7 +3,8 @@
 import { FormEvent, useState } from "react";
 import { Check, CheckCircle2, ChevronDown } from "lucide-react";
 import { site } from "@/lib/site";
-import { inr, period, type PublicPlan } from "./plan-format";
+import { SERVICES, SERVICE_FORM, inr, period, servicesOf, startPlan, type PublicPlan, type Service } from "./plan-format";
+import ServiceSwitch from "./service-switch";
 
 const field =
   "w-full rounded-2xl border border-[#102A43]/10 bg-white px-4 py-3 text-base text-[#102A43] placeholder:text-[#102A43]/35 outline-none transition focus:border-[#0284C7] focus:ring-4 focus:ring-[#0284C7]/10 sm:text-[15px]";
@@ -14,11 +15,16 @@ const label = "mb-1.5 block text-sm font-semibold text-[#102A43]";
 export default function SignupForm({
   plans,
   categories,
+  service,
+  onServiceChange,
   planId,
   onPlanChange,
 }: {
+  /** All plans on sale; the form shows the chosen service's */
   plans: PublicPlan[];
   categories: string[];
+  service: Service;
+  onServiceChange: (s: Service) => void;
   planId: string;
   onPlanChange: (id: string) => void;
 }) {
@@ -35,7 +41,7 @@ export default function SignupForm({
       const res = await fetch("/api/reviews/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, planId }),
+        body: JSON.stringify({ ...data, offering: service, planId }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Couldn't send the form. Try again, or message us on WhatsApp.");
@@ -47,7 +53,15 @@ export default function SignupForm({
     }
   }
 
-  const whatsapp = `${site.whatsappUrl.split("?")[0]}?text=${encodeURIComponent("Hi CreateVerse, I just signed up for the Google Review QR service.")}`;
+  const whatsapp = `${site.whatsappUrl.split("?")[0]}?text=${encodeURIComponent(`Hi CreateVerse, I just signed up for ${{ qr: "the Google Review QR", replies: "Google review auto-replies", both: "the Google Review QR and auto-replies" }[service]}.`)}`;
+  const form = SERVICE_FORM[service];
+  // No plans on sale yet: the visitor can still say which service they want.
+  const services = plans.length ? servicesOf(plans) : SERVICES;
+  const shown = plans.filter((p) => p.offering === service);
+  const pickService = (s: Service) => {
+    onServiceChange(s);
+    onPlanChange(startPlan(plans, s));
+  };
 
   if (done) {
     return (
@@ -55,7 +69,7 @@ export default function SignupForm({
         <CheckCircle2 className="h-10 w-10 text-[#0284C7]" />
         <h3 className="mt-4 font-display text-3xl font-bold tracking-[-0.02em] text-[#102A43]">Form sent. We&apos;ll call you soon.</h3>
         <p className="mt-2 max-w-md text-[#102A43]/70">
-          We usually call back the same working day to confirm your plan. Once you&apos;ve paid, your QR code and poster arrive on WhatsApp.
+          We usually call back the same working day to confirm your plan. Once you&apos;ve paid, {form.after}.
         </p>
         <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="mt-6 rounded-full bg-[#102A43] px-6 py-3 text-sm font-bold text-white hover:bg-[#1b3a57]">
           Message us on WhatsApp
@@ -64,17 +78,23 @@ export default function SignupForm({
     );
   }
 
-  const chosen = plans.find((p) => p.id === planId);
+  const chosen = shown.find((p) => p.id === planId);
 
   return (
     <form onSubmit={onSubmit} className="p-6 pt-8 sm:p-9">
-      <h2 className="font-display text-3xl font-bold tracking-[-0.03em] text-[#102A43]">Get your QR code</h2>
-      <p className="mb-6 mt-1.5 text-sm text-[#102A43]/65">No payment now. We call you, you pay by UPI or bank transfer, and your QR and poster arrive on WhatsApp.</p>
-      {plans.length > 0 && (
+      <h2 className="font-display text-3xl font-bold tracking-[-0.03em] text-[#102A43]">{form.title}</h2>
+      <p className="mb-6 mt-1.5 text-sm text-[#102A43]/65">No payment now. We call you, you pay by UPI or bank transfer, and {form.after}.</p>
+      {services.length > 1 && (
+        <div className="mb-5">
+          <p className={label}>What you need</p>
+          <ServiceSwitch services={services} value={service} onChange={pickService} small />
+        </div>
+      )}
+      {shown.length > 0 && (
         <fieldset>
           <legend className={label}>Your plan</legend>
           <div className="grid gap-2 sm:grid-cols-2">
-            {plans.map((p) => {
+            {shown.map((p) => {
               const on = p.id === planId;
               return (
                 <button
@@ -108,7 +128,7 @@ export default function SignupForm({
         </fieldset>
       )}
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${plans.length ? "mt-6" : ""}`}>
+      <div className={`grid gap-4 sm:grid-cols-2 ${shown.length ? "mt-6" : ""}`}>
         <div className="sm:col-span-2">
           <label htmlFor="su-biz" className={label}>Business name</label>
           <input id="su-biz" name="businessName" required className={field} placeholder="Sharma Sweets" />

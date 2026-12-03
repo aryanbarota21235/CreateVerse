@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Inbox, Store, AlarmClock, IndianRupee, MessageSquareText } from "lucide-react";
 import { listEnquiries, listPlans, listSignups } from "@/lib/admin-data";
 import { listBusinesses, listPayments } from "@/lib/reviews/store";
-import { CLIENT_OFFERING_LABELS, hasReviewQr, inr, subscriptionOf, todayIST } from "@/lib/reviews/types";
+import { OFFERING_SHORT, hasReviewQr, inr, subscriptionOf, todayIST } from "@/lib/reviews/types";
 import { replyStatusByBusiness } from "@/lib/reviews/auto-replies";
 import { REPLY_STATUS_TONE } from "@/lib/reviews/replies-types";
 import { PageHead, Panel, Pill, Tile, TABLE, TD, TH, TR, fmtDate } from "./kit";
@@ -52,7 +52,7 @@ export default async function Overview() {
             <p className="px-4 py-8 text-center text-sm text-slate-500">No new sign-ups.</p>
           ) : (
             <table className={TABLE}>
-              <thead><tr><th className={TH}>Business</th><th className={TH}>Plan</th><th className={TH}>Received</th></tr></thead>
+              <thead><tr><th className={TH}>Business</th><th className={TH}>Service and plan</th><th className={TH}>Received</th></tr></thead>
               <tbody>
                 {newSignups.slice(0, 6).map((s) => (
                   <tr key={s.id} className={TR}>
@@ -60,7 +60,7 @@ export default async function Overview() {
                       <div className="font-semibold text-slate-900">{s.businessName}</div>
                       <div className="text-xs text-slate-500">{s.contactName} · <a href={`tel:${s.phone}`} className="text-accent-dim">{s.phone}</a></div>
                     </td>
-                    <td className={TD}>{planName(s.planId)}</td>
+                    <td className={TD}>{OFFERING_SHORT[s.offering ?? "qr"]}<div className="text-xs text-slate-500">{planName(s.planId)}</div></td>
                     <td className={`${TD} whitespace-nowrap text-slate-500`}>{fmtDate(s.createdAt)}</td>
                   </tr>
                 ))}
@@ -101,7 +101,7 @@ export default async function Overview() {
                 {replyTodo.slice(0, 8).map((b) => (
                   <tr key={b.id} className={TR}>
                     <td className={TD}><div className="font-semibold text-slate-900">{b.name}</div><div className="text-xs text-slate-500">{b.phone || b.city}</div></td>
-                    <td className={`${TD} whitespace-nowrap`}>{CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}</td>
+                    <td className={`${TD} whitespace-nowrap`}>{OFFERING_SHORT[b.offering ?? "qr"]}</td>
                     <td className={TD}><Pill tone={REPLY_STATUS_TONE[replyStatuses[b.id]]}>{replyStatuses[b.id]}</Pill></td>
                   </tr>
                 ))}

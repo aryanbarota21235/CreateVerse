@@ -94,8 +94,17 @@ export async function updateBusiness(id: string, patch: Partial<ReviewBusinessIn
   }
   const b = await db.update<ReviewBusiness>("businesses", id, patch);
   if (b && current.replyEnrollmentId && !hasReviewReplies(b) && hasReviewReplies(current)) {
-    await db.remove("google-reply-settings", id, { field: "enrollmentId", value: current.replyEnrollmentId });
+    // Replies dropped: remove the client's Google access and stop replies, but keep the reply wording they
+    // chose, so it is still there if they come back. The listing and their approval are cleared: coming back
+    // means connecting Google and agreeing again.
     await db.remove("google-reply-connections", id, { field: "enrollmentId", value: current.replyEnrollmentId });
+    const settings = await db.get<db.Doc & { enrollmentId?: string }>("google-reply-settings", id);
+    if (settings?.enrollmentId === current.replyEnrollmentId) {
+      await db.update("google-reply-settings", id, {
+        accountId: "", locationId: "", enabledSince: null, approvalAt: null, approvedRatings: null, checkedThrough: null,
+        leaseUntil: null, googleConnectionVersion: null, lastError: null, version: randomUUID(),
+      } as never);
+    }
   }
   return b ? normalize(b) : null;
 }

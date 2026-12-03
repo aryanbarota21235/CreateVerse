@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { warmPools } from "@/lib/reviews/generate";
-import { adminRoute, body, parseBusiness } from "@/lib/admin-api";
+import { adminRoute, assertPlanFits, body, parseBusiness } from "@/lib/admin-api";
 import { getSignup, updateSignup } from "@/lib/admin-data";
 import { createBusiness } from "@/lib/reviews/store";
 import type { ReviewBusinessInput } from "@/lib/reviews/types";
@@ -13,7 +13,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     const signup = await getSignup(id);
     if (!signup) throw new Error("Sign-up not found.");
-    const v = parseBusiness({ ...(await body(req)), offering: "qr" }) as ReviewBusinessInput;
+    const v = parseBusiness(await body(req)) as ReviewBusinessInput;
+    await assertPlanFits(v.offering ?? "qr", v.planId);
     const business = await createBusiness({ ...v, signupId: id });
     await updateSignup(id, { status: "Converted", businessId: business.id });
     after(() => warmPools(business));

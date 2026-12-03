@@ -17,6 +17,7 @@ export const metadata: Metadata = {
 export default async function GoogleReviewQrPage() {
   const plans: PublicPlan[] = (await listActivePlans().catch(() => [])).map((p) => ({
     id: p.id,
+    offering: p.offering,
     name: p.name,
     priceInr: p.priceInr,
     months: p.months,

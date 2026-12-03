@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { warmPools } from "@/lib/reviews/generate";
-import { adminRoute, body, parseBusiness } from "@/lib/admin-api";
-import { deleteBusiness, updateBusiness } from "@/lib/reviews/store";
+import { adminRoute, assertPlanFits, body, parseBusiness } from "@/lib/admin-api";
+import { deleteBusiness, getBusiness, updateBusiness } from "@/lib/reviews/store";
 
 export const maxDuration = 60;
 
@@ -10,7 +10,14 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function PATCH(req: Request, { params }: Ctx) {
   return adminRoute(async () => {
     const { id } = await params;
-    const business = await updateBusiness(id, parseBusiness(await body(req), true));
+    const patch = parseBusiness(await body(req), true);
+    const current = await getBusiness(id);
+    if (!current) throw new Error("Client not found.");
+    const offering = patch.offering ?? current.offering ?? "qr";
+    const planId = patch.planId ?? current.planId;
+    // Checked only when the service or plan changes, so older clients can still edit other details.
+    if (offering !== (current.offering ?? "qr") || planId !== current.planId) await assertPlanFits(offering, planId);
+    const business = await updateBusiness(id, patch);
     if (!business) throw new Error("Client not found.");
     after(() => warmPools(business));
     return { business };

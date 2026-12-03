@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSignup, listActivePlans, notifyTeam } from "@/lib/admin-data";
 import { listCategories } from "@/lib/categories";
+import { CLIENT_OFFERINGS, OFFERING_SHORT, type ClientOffering } from "@/lib/reviews/types";
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -33,7 +34,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please enter a valid phone number." }, { status: 400 });
   }
   const plans = await listActivePlans();
-  const planId = plans.some((p) => p.id === str(b.planId)) ? str(b.planId) : "";
+  const picked = plans.find((p) => p.id === str(b.planId));
+  // The plan decides the service; without a plan, the service picked on the form (older pages sent none: Review QR).
+  const offering: ClientOffering = picked?.offering ?? ((CLIENT_OFFERINGS as readonly string[]).includes(str(b.offering)) ? (str(b.offering) as ClientOffering) : "qr");
+  const planId = picked?.id ?? "";
   const category = (await listCategories()).some((c) => c.name === str(b.category)) ? str(b.category) : "Other";
 
   try {
@@ -45,6 +49,7 @@ export async function POST(req: Request) {
       category,
       city: str(b.city, 80),
       mapsLink: str(b.mapsLink, 500),
+      offering,
       planId,
       branches: 1,
       message: str(b.message, 1000),
@@ -60,7 +65,7 @@ export async function POST(req: Request) {
       email: signup.email,
       company: businessName,
       service: "Google Review QR System",
-      budget: plan ? `${plan.name} (₹${plan.priceInr} / ${plan.months} mo)` : "Not chosen",
+      budget: `${OFFERING_SHORT[offering]}: ${plan ? `${plan.name} (₹${plan.priceInr} / ${plan.months} mo)` : "plan not chosen"}`,
       source: "Google Review QR sign-up form",
       channel: "Direct Traffic",
       message: `${category}, ${signup.city}. ${signup.message}`.trim(),

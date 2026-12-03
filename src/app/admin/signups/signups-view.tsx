@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRightCircle, Inbox, MapPin, Phone, X } from "lucide-react";
 import { FIELD, LABEL, PRIMARY, QUIET_SM } from "@/lib/reviews/look";
-import { inr, type Plan, type Signup } from "@/lib/reviews/types";
+import { OFFERING_SHORT, inr, type Plan, type Signup } from "@/lib/reviews/types";
 import { Dialog, Empty, Panel, Problem, TABLE, TD, TH, TR, fmtDate, useAction } from "../ui";
 import BusinessDialog, { formFrom } from "../clients/business-dialog";
 
@@ -27,9 +27,9 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
 
   return (
     <>
-      <Panel title="Google Review QR sign-ups" count={waiting.length}>
+      <Panel title="Website sign-ups" count={waiting.length}>
         {waiting.length === 0 ? (
-          <Empty icon={Inbox} title="No new sign-ups" sub="Businesses that fill the Google Review QR form show up here." />
+          <Empty icon={Inbox} title="No new sign-ups" sub="Businesses that fill the sign-up form on the website show up here." />
         ) : (
           <div className="overflow-x-auto">
             <table className={TABLE}>
@@ -37,7 +37,7 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
                 <tr>
                   <th className={TH}>Business</th>
                   <th className={TH}>Contact</th>
-                  <th className={TH}>Plan</th>
+                  <th className={TH}>Service and plan</th>
                   <th className={TH}>Received</th>
                   <th className={TH}><span className="sr-only">Actions</span></th>
                 </tr>
@@ -59,7 +59,10 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
                         <a href={wa(s.phone)} target="_blank" rel="noreferrer" className="text-[#3a6729] hover:underline">WhatsApp</a>
                       </div>
                     </td>
-                    <td className={`${TD} whitespace-nowrap`}>{planLabel(s.planId)}</td>
+                    <td className={`${TD} whitespace-nowrap`}>
+                      <div className="font-medium text-slate-800">{OFFERING_SHORT[s.offering ?? "qr"]}</div>
+                      <div className="text-xs text-slate-500">{planLabel(s.planId)}</div>
+                    </td>
                     <td className={`${TD} whitespace-nowrap text-slate-500`}>{fmtDate(s.createdAt)}</td>
                     <td className={TD} onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
@@ -97,7 +100,6 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
       )}
       {converting && (
         <BusinessDialog
-          qrSignup
           title={`Make ${converting.businessName} a client`}
           initial={formFrom({
             name: converting.businessName,
@@ -106,7 +108,9 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
             contactName: converting.contactName,
             phone: converting.phone,
             email: converting.email,
-            planId: converting.planId,
+            offering: converting.offering ?? "qr",
+            // An older sign-up's plan is kept only if it is for the service they picked.
+            planId: plans.find((p) => p.id === converting.planId && p.offering === (converting.offering ?? "qr"))?.id ?? "",
           })}
           initialLink={converting.mapsLink}
           plans={plans}
@@ -169,6 +173,7 @@ function SignupDialog({ s, planLabel, onClose, onConvert }: { s: Signup; planLab
         {row("Email", s.email && <a href={`mailto:${s.email}`} className="text-accent-dim">{s.email}</a>)}
         {row("Business type", s.category)}
         {row("City", s.city)}
+        {row("Service", OFFERING_SHORT[s.offering ?? "qr"])}
         {row("Plan chosen", planLabel)}
         {row(
           "Google listing",

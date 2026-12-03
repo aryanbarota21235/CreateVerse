@@ -11,6 +11,7 @@ export async function GET() {
     {
       plans: plans.map((p) => ({
         id: p.id,
+        offering: p.offering,
         name: p.name,
         priceInr: p.priceInr,
         months: p.months,
