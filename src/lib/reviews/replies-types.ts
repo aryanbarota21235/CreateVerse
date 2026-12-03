@@ -11,6 +11,27 @@ export const DEFAULT_REPLY_TEMPLATES: ReplyTemplates = {
   5: "Thank you for the 5-star rating! We appreciate your support.",
 };
 export const REPLY_TEMPLATE_LENGTH = 500;
+export const SIGN_OFF_LENGTH = 80;
+
+export const defaultSignOff = (businessName: string) => `Team ${businessName}`;
+
+/** The reviewer's first name for "Hi …", or "" when Google hides it or it isn't a usable name. */
+export function firstName(reviewer?: { displayName?: string; isAnonymous?: boolean }) {
+  if (!reviewer?.displayName || reviewer.isAnonymous) return "";
+  const first = reviewer.displayName.trim().split(/\s+/)[0] ?? "";
+  if (!/^\p{L}[\p{L}'.-]{0,29}$/u.test(first) || /^a$/i.test(first)) return "";
+  return first.charAt(0).toUpperCase() + first.slice(1);
+}
+
+/** Every posted reply: "Hi <name>," on top, the reply, then "Best regards," and the sign-off. */
+export function formatReply(body: string, name: string, signOff: string) {
+  const text = body
+    .trim()
+    .replace(/^(hi|hello|hey|dear)\b[^\n]*\n+/i, "")
+    .replace(/\n+(best regards|regards|warm regards|thanks|thank you|sincerely)[,!.]?\s*\n[\s\S]*$/i, "")
+    .trim();
+  return `Hi ${name || "there"},\n\n${text}\n\nBest regards,\n${signOff.trim()}`;
+}
 
 export interface GoogleProfile {
   accountId: string;
@@ -25,6 +46,8 @@ export interface ReplySettingsView {
   mode: ReplyMode;
   templates: ReplyTemplates;
   tone: string;
+  /** The line under "Best regards," e.g. "Team Sharma Sweets" */
+  signOff: string;
   enabled: boolean;
   needsRatingApproval: boolean;
   approvalAt: string | null;

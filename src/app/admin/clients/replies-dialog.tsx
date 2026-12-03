@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, Link2, MessageCircle, RefreshCw } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
-import { REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
+import { REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, SIGN_OFF_LENGTH, formatReply, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
 import type { ReviewBusiness } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 
@@ -16,7 +16,7 @@ type Setup = {
   missingServerSettings: string[];
   paidUp: boolean;
 };
-type Rule = Pick<ReplySettingsView, "accountId" | "locationId" | "mode" | "templates" | "tone" | "enabled">;
+type Rule = Pick<ReplySettingsView, "accountId" | "locationId" | "mode" | "templates" | "tone" | "signOff" | "enabled">;
 const profileKey = (profile: Pick<GoogleProfile, "accountId" | "locationId">) => profile.locationId ? `${profile.accountId}:${profile.locationId}` : "";
 const OUTLINE = `${PLAIN} ring-1 ring-slate-200`;
 
@@ -121,7 +121,7 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
   const profileChanged = profileKey(saved) !== profileKey(draft);
   const templatesChanged = REPLY_RATINGS.some((rating) => saved.templates[rating] !== draft.templates[rating].trim());
   const toneChanged = saved.tone !== draft.tone.trim();
-  const ruleChanged = profileChanged || saved.mode !== draft.mode || templatesChanged || (draft.mode === "ai" && toneChanged);
+  const ruleChanged = profileChanged || saved.mode !== draft.mode || templatesChanged || saved.signOff !== draft.signOff.trim() || (draft.mode === "ai" && toneChanged);
   const needsApproval = draft.enabled && (!saved.enabled || ruleChanged);
   const dirty = ruleChanged || saved.enabled !== draft.enabled || toneChanged;
   const selected = profileKey(draft);
@@ -293,21 +293,41 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
               ))}
             </div>
           </div>
+          <div>
+            <label htmlFor="reply-signoff" className={LABEL}>Sign off as</label>
+            <input id="reply-signoff" className={FIELD} maxLength={SIGN_OFF_LENGTH} value={draft.signOff} onChange={(e) => update({ signOff: e.target.value })} placeholder={`Team ${business.name}`} />
+          </div>
+          <div>
+            <p className={LABEL}>How a 5-star reply looks on Google</p>
+            <p className="whitespace-pre-line rounded-xl bg-white px-3.5 py-3 text-sm text-slate-700 ring-1 ring-[#102A43]/[0.08]">
+              {formatReply(draft.mode === "ai" ? "(AI writes this part for each review, in the review's language.)" : draft.templates[5], "Rahul", draft.signOff || `Team ${business.name}`)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">&quot;Hi&quot; uses the reviewer&apos;s first name from Google, or &quot;Hi there&quot; when Google doesn&apos;t show one.</p>
+          </div>
         </Step>
 
         <Step n={4} title="Get the client’s OK and turn on" done={saved.enabled && !dirty} locked={!connected || !located} lockedText="Available once a location is chosen.">
           {!setup.paidUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">No payment covers today. You can turn this on now, but replies start only after you record a payment.</p>}
           {saved.needsRatingApproval && <p className="text-xs font-medium text-amber-800">The earlier rule covered only 5-star reviews. Get the client’s OK for all ratings and turn it on again.</p>}
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <input type="checkbox" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} className="size-4 accent-accent" />
-            Auto-reply to new Google reviews (all star ratings)
+          {/* One tick: turning it on is the client's OK for the replies above. */}
+          <label className="flex items-start gap-2.5 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={draft.enabled && (!needsApproval || confirmed)}
+              onChange={(e) => {
+                update({ enabled: e.target.checked });
+                setConfirmed(e.target.checked);
+              }}
+              className="mt-0.5 size-4 accent-accent"
+            />
+            <span>
+              <b className="text-slate-900">Turn on auto-replies for new Google reviews (all star ratings).</b>{" "}
+              {draft.mode === "ai"
+                ? "The client agreed to these replies, the backup replies, and their review text being sent to the AI service."
+                : "The client agreed to the replies above."}
+            </span>
           </label>
-          {needsApproval && <label className="flex items-start gap-2 text-sm text-slate-700">
-            <input type="checkbox" required checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1 size-4 accent-accent" />
-            {draft.mode === "ai"
-              ? "The client agreed to automatic replies on all ratings, these backup replies, and their review text being sent to the AI service."
-              : "The client agreed to automatic replies on all ratings with the replies above."}
-          </label>}
+          {saved.enabled && ruleChanged && draft.enabled && !confirmed && <p className="text-xs font-medium text-amber-800">You changed the replies. Tick the box again to confirm the client agreed to the new wording.</p>}
           <p className="text-xs text-slate-500">Press <b>Save reply settings</b> at the bottom to apply.</p>
         </Step>
       </fieldset>

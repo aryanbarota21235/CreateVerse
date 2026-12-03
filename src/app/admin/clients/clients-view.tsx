@@ -284,9 +284,19 @@ function ClientPanel({
             {b.category}
             {b.city ? `, ${b.city}` : ""}. Languages: {b.languages.join(", ")}
           </p>
-          <button onClick={copy} className="mt-2 inline-flex max-w-full items-center gap-1.5 break-all text-left text-sm font-medium text-accent-dim hover:underline">
-            {link || `/r/${b.slug}`} {copied ? <Check size={14} className="shrink-0 text-[#3a6729]" /> : <Copy size={14} className="shrink-0 text-slate-400" />}
-          </button>
+          <div className="mt-2 flex max-w-full items-center gap-1">
+            <button onClick={copy} className="break-all text-left text-sm font-medium text-accent-dim hover:underline">
+              {link || `/r/${b.slug}`}
+            </button>
+            <button
+              onClick={copy}
+              aria-label="Copy QR link"
+              title="Copy link"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              {copied ? <><Check size={15} className="text-[#3a6729]" /> <span className="text-[#3a6729]">Copied</span></> : <Copy size={15} />}
+            </button>
+          </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={() => downloadPoster(b, link)} className={PRIMARY} disabled={!origin}>
               <FileImage size={16} /> Download poster

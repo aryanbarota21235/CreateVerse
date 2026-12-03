@@ -100,12 +100,13 @@ export interface GoogleReview {
   reviewId: string;
   starRating: string;
   comment?: string;
+  reviewer?: { displayName?: string; isAnonymous?: boolean };
   createTime: string;
   updateTime: string;
   reviewReply?: { updateTime: string };
 }
 
-const REVIEW_FIELDS = "reviewId,starRating,createTime,updateTime,reviewReply(updateTime)";
+const REVIEW_FIELDS = "reviewId,starRating,reviewer(displayName,isAnonymous),createTime,updateTime,reviewReply(updateTime)";
 
 function reviewsUrl({ accountId, locationId }: ProfileId) {
   if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
