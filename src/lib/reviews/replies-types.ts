@@ -3,17 +3,33 @@ export type ReplyMode = "template" | "ai";
 export const REPLY_RATINGS = [1, 2, 3, 4, 5] as const;
 export type ReplyRating = (typeof REPLY_RATINGS)[number];
 export type ReplyTemplates = Record<ReplyRating, string>;
-export const DEFAULT_REPLY_TEMPLATES: ReplyTemplates = {
+/** The middle of each default reply; the full template adds "Hi {name}," and the sign-off. */
+const DEFAULT_REPLY_BODIES: ReplyTemplates = {
   1: "Thank you for sharing your feedback. We’re sorry your experience fell short. Please contact us directly so we can look into it.",
   2: "We’re sorry your experience fell short. Thank you for taking the time to let us know. We’d welcome a chance to hear more.",
   3: "Thank you for sharing your feedback. We appreciate hearing about your experience and will use it to improve.",
   4: "Thank you for your review! We appreciate your feedback and hope to see you again.",
-  5: "Thank you for the 5-star rating! We appreciate your support.",
+  5: "Thank you for the 5-star rating! We really appreciate your support.",
 };
-export const REPLY_TEMPLATE_LENGTH = 500;
-export const SIGN_OFF_LENGTH = 80;
+export const REPLY_TEMPLATE_LENGTH = 800;
 
-export const defaultSignOff = (businessName: string) => `Team ${businessName}`;
+/** Written in a template where the reviewer's first name goes. */
+export const NAME_TAG = "{name}";
+
+const wrap = (body: string, signOff: string) => `Hi ${NAME_TAG},\n\n${body}\n\nBest regards,\n${signOff}`;
+
+/** A new client's replies, already with "Hi {name}," on top and "Best regards, Team <business>" at the end. */
+export const defaultTemplates = (businessName: string): ReplyTemplates =>
+  Object.fromEntries(Object.entries(DEFAULT_REPLY_BODIES).map(([rating, body]) => [rating, wrap(body, `Team ${businessName}`)])) as ReplyTemplates;
+
+const GREETING = /^(hi|hello|hey|dear)\b[^\n]*(\n+|$)/i;
+const CLOSING = /\n+(best regards|kind regards|warm regards|regards|thanks|sincerely)[,!.]?[ \t]*(\n[\s\S]*)?$/i;
+
+/** Templates saved before greetings lived in them were only the middle; show them with the greeting and sign-off they were posted with. */
+export function fullTemplate(template: string, signOff: string) {
+  const t = template.trim();
+  return t.includes(NAME_TAG) || GREETING.test(t) || CLOSING.test(t) ? t : wrap(t, signOff);
+}
 
 /** The reviewer's first name for "Hi …", or "" when Google hides it or it isn't a usable name. */
 export function firstName(reviewer?: { displayName?: string; isAnonymous?: boolean }) {
@@ -23,14 +39,16 @@ export function firstName(reviewer?: { displayName?: string; isAnonymous?: boole
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
-/** Every posted reply: "Hi <name>," on top, the reply, then "Best regards," and the sign-off. */
-export function formatReply(body: string, name: string, signOff: string) {
-  const text = body
-    .trim()
-    .replace(/^(hi|hello|hey|dear)\b[^\n]*\n+/i, "")
-    .replace(/\n+(best regards|regards|warm regards|thanks|thank you|sincerely)[,!.]?\s*\n[\s\S]*$/i, "")
-    .trim();
-  return `Hi ${name || "there"},\n\n${text}\n\nBest regards,\n${signOff.trim()}`;
+/** The reply as posted: {name} becomes the reviewer's first name, or "there" when Google shows none. */
+export const fillName = (text: string, name: string) => text.split(NAME_TAG).join(name || "there");
+
+/** An AI reply keeps the rating's template greeting and sign-off; the AI writes only the middle. */
+export function aiReplyInTemplate(template: string, aiText: string) {
+  const t = template.trim();
+  const head = t.match(GREETING)?.[0].trim() ?? "";
+  const tail = t.match(CLOSING)?.[0].trim() ?? "";
+  const middle = aiText.trim().replace(GREETING, "").replace(CLOSING, "").trim();
+  return [head, middle, tail].filter(Boolean).join("\n\n");
 }
 
 export interface GoogleProfile {
@@ -46,8 +64,6 @@ export interface ReplySettingsView {
   mode: ReplyMode;
   templates: ReplyTemplates;
   tone: string;
-  /** The line under "Best regards," e.g. "Team Sharma Sweets" */
-  signOff: string;
   enabled: boolean;
   needsRatingApproval: boolean;
   approvalAt: string | null;

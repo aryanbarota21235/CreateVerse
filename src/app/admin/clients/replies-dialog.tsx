@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, Link2, MessageCircle, RefreshCw } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
-import { REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, SIGN_OFF_LENGTH, formatReply, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
+import { NAME_TAG, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
 import type { ReviewBusiness } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 
@@ -16,7 +16,7 @@ type Setup = {
   missingServerSettings: string[];
   paidUp: boolean;
 };
-type Rule = Pick<ReplySettingsView, "accountId" | "locationId" | "mode" | "templates" | "tone" | "signOff" | "enabled">;
+type Rule = Pick<ReplySettingsView, "accountId" | "locationId" | "mode" | "templates" | "tone" | "enabled">;
 const profileKey = (profile: Pick<GoogleProfile, "accountId" | "locationId">) => profile.locationId ? `${profile.accountId}:${profile.locationId}` : "";
 const OUTLINE = `${PLAIN} ring-1 ring-slate-200`;
 
@@ -121,7 +121,7 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
   const profileChanged = profileKey(saved) !== profileKey(draft);
   const templatesChanged = REPLY_RATINGS.some((rating) => saved.templates[rating] !== draft.templates[rating].trim());
   const toneChanged = saved.tone !== draft.tone.trim();
-  const ruleChanged = profileChanged || saved.mode !== draft.mode || templatesChanged || saved.signOff !== draft.signOff.trim() || (draft.mode === "ai" && toneChanged);
+  const ruleChanged = profileChanged || saved.mode !== draft.mode || templatesChanged || (draft.mode === "ai" && toneChanged);
   const needsApproval = draft.enabled && (!saved.enabled || ruleChanged);
   const dirty = ruleChanged || saved.enabled !== draft.enabled || toneChanged;
   const selected = profileKey(draft);
@@ -271,38 +271,31 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
             <label htmlFor="reply-mode" className={LABEL}>How replies are written</label>
             <select id="reply-mode" value={draft.mode} className={FIELD} onChange={(e) => update({ mode: e.target.value as ReplyMode })}>
               <option value="template">Same reply for each star rating (templates below)</option>
-              <option value="ai">AI writes a reply to each review</option>
+              <option value="ai" disabled={!setup.aiConfigured && saved.mode !== "ai"}>AI writes a reply to each review{setup.aiConfigured ? "" : " (not set up yet)"}</option>
             </select>
-            {aiBlocked && <p className="mt-1 text-xs font-medium text-amber-800">AI isn’t set up on the server (REPLY_AI_API_KEY and REPLY_AI_MODEL in Vercel). Use templates for now.</p>}
+            {aiBlocked && <p className="mt-1 text-xs text-slate-500">AI replies aren’t set up yet. Switch to the same reply for each star rating.</p>}
           </div>
           {draft.mode === "ai" && (
             <div>
               <label htmlFor="reply-tone" className={LABEL}>Instructions for the AI (optional)</label>
-              <textarea id="reply-tone" rows={2} className={FIELD} maxLength={300} value={draft.tone} onChange={(e) => update({ tone: e.target.value })} placeholder="Example: friendly, short, no emojis, sign off as Team Sharma Sweets." />
+              <textarea id="reply-tone" rows={2} className={FIELD} maxLength={300} value={draft.tone} onChange={(e) => update({ tone: e.target.value })} placeholder="Example: friendly, short, no emojis." />
             </div>
           )}
           <div>
             <p className={LABEL}>{draft.mode === "ai" ? "Backup replies (used if the AI can’t write a safe one)" : "Reply for each star rating"}</p>
+            <p className="mb-2 text-xs text-slate-500">
+              {NAME_TAG} becomes the reviewer’s first name from Google (“Hi Dev,”), or “there” when Google doesn’t show one.
+              {draft.mode === "ai" && " The AI writes the middle; the Hi line and sign-off come from these."}
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
               {REPLY_RATINGS.map((rating) => (
                 <div key={rating}>
                   <label htmlFor={`reply-template-${rating}`} className="mb-1 block text-xs font-semibold text-slate-600">{"★".repeat(rating)} {rating} {rating === 1 ? "star" : "stars"}</label>
-                  <textarea id={`reply-template-${rating}`} rows={3} className={FIELD} required value={draft.templates[rating]} maxLength={REPLY_TEMPLATE_LENGTH}
+                  <textarea id={`reply-template-${rating}`} rows={7} className={FIELD} required value={draft.templates[rating]} maxLength={REPLY_TEMPLATE_LENGTH}
                     onChange={(e) => update({ templates: { ...draft.templates, [rating]: e.target.value } })} />
                 </div>
               ))}
             </div>
-          </div>
-          <div>
-            <label htmlFor="reply-signoff" className={LABEL}>Sign off as</label>
-            <input id="reply-signoff" className={FIELD} maxLength={SIGN_OFF_LENGTH} value={draft.signOff} onChange={(e) => update({ signOff: e.target.value })} placeholder={`Team ${business.name}`} />
-          </div>
-          <div>
-            <p className={LABEL}>How a 5-star reply looks on Google</p>
-            <p className="whitespace-pre-line rounded-xl bg-white px-3.5 py-3 text-sm text-slate-700 ring-1 ring-[#102A43]/[0.08]">
-              {formatReply(draft.mode === "ai" ? "(AI writes this part for each review, in the review's language.)" : draft.templates[5], "Rahul", draft.signOff || `Team ${business.name}`)}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">&quot;Hi&quot; uses the reviewer&apos;s first name from Google, or &quot;Hi there&quot; when Google doesn&apos;t show one.</p>
           </div>
         </Step>
 
@@ -327,7 +320,6 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
                 : "The client agreed to the replies above."}
             </span>
           </label>
-          {saved.enabled && ruleChanged && draft.enabled && !confirmed && <p className="text-xs font-medium text-amber-800">You changed the replies. Tick the box again to confirm the client agreed to the new wording.</p>}
           <p className="text-xs text-slate-500">Press <b>Save reply settings</b> at the bottom to apply.</p>
         </Step>
       </fieldset>
