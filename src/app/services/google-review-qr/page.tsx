@@ -8,9 +8,9 @@ import Landing, { type PublicPlan } from "./landing";
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Google Review QR System — Get More Google Reviews",
+  title: "Google Review QR & Auto-Replies — More Reviews, Every One Answered",
   description:
-    "A QR code for your counter: customers scan, tap the stars, pick a review in their language, and post it on Google in under a minute. See plans and sign up.",
+    "Two services for your Google listing: a counter QR that gets customers posting reviews in under a minute, and auto-replies that answer every new Google review for you. See plans and sign up.",
   alternates: { canonical: "https://www.createverse.in/services/google-review-qr" },
 };
 

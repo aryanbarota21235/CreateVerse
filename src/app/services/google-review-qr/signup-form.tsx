@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { Check, CheckCircle2, ChevronDown } from "lucide-react";
 import { site } from "@/lib/site";
-import { SERVICES, SERVICE_FORM, inr, period, servicesOf, startPlan, type PublicPlan, type Service } from "./plan-format";
+import { SERVICES, SERVICE_FORM, inr, period, startPlan, type PublicPlan, type Service } from "./plan-format";
 import ServiceSwitch from "./service-switch";
 
 const field =
@@ -55,8 +55,8 @@ export default function SignupForm({
 
   const whatsapp = `${site.whatsappUrl.split("?")[0]}?text=${encodeURIComponent(`Hi CreateVerse, I just signed up for ${{ qr: "the Google Review QR", replies: "Google review auto-replies", both: "the Google Review QR and auto-replies" }[service]}.`)}`;
   const form = SERVICE_FORM[service];
-  // No plans on sale yet: the visitor can still say which service they want.
-  const services = plans.length ? servicesOf(plans) : SERVICES;
+  // All three are always offered: a service without plans yet is priced on the call.
+  const services = SERVICES;
   const shown = plans.filter((p) => p.offering === service);
   const pickService = (s: Service) => {
     onServiceChange(s);
@@ -84,12 +84,10 @@ export default function SignupForm({
     <form onSubmit={onSubmit} className="p-6 pt-8 sm:p-9">
       <h2 className="font-display text-3xl font-bold tracking-[-0.03em] text-[#102A43]">{form.title}</h2>
       <p className="mb-6 mt-1.5 text-sm text-[#102A43]/65">No payment now. We call you, you pay by UPI or bank transfer, and {form.after}.</p>
-      {services.length > 1 && (
-        <div className="mb-5">
-          <p className={label}>What you need</p>
-          <ServiceSwitch services={services} value={service} onChange={pickService} small />
-        </div>
-      )}
+      <div className="mb-5">
+        <p className={label}>What you need</p>
+        <ServiceSwitch services={services} value={service} onChange={pickService} small />
+      </div>
       {shown.length > 0 && (
         <fieldset>
           <legend className={label}>Your plan</legend>
@@ -127,6 +125,7 @@ export default function SignupForm({
           </p>
         </fieldset>
       )}
+      {plans.length > 0 && shown.length === 0 && <p className="text-sm text-[#102A43]/60">Send the form and we&apos;ll share pricing for this on the call.</p>}
 
       <div className={`grid gap-4 sm:grid-cols-2 ${shown.length ? "mt-6" : ""}`}>
         <div className="sm:col-span-2">

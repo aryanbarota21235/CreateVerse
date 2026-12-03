@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Minus, Plus, Star } from "lucide-react";
+import { Check, MessageSquareReply, Minus, Plus, QrCode, Star } from "lucide-react";
 import Demo from "./demo";
 import PlanCards from "./plan-cards";
 import ReviewQrPlans from "@/components/review-qr-plans";
-import { SERVICE_LINE, defaultService, servicesOf, type PublicPlan, type Service } from "./plan-format";
+import { SERVICES, SERVICE_LINE, defaultService, servicesOf, type PublicPlan, type Service } from "./plan-format";
 import ServiceSwitch from "./service-switch";
 
 export type { PublicPlan };
@@ -15,10 +15,35 @@ export type { PublicPlan };
 const DISPLAY = "font-display";
 const INK = "text-[#102A43]";
 
-const STEPS = [
+const QR_STEPS = [
   { title: "Scan", body: "Your QR stands on the counter, table or reception. Any phone camera opens it. No app." },
   { title: "Tap the stars", body: "The customer rates you and picks a review that fits your business, or writes their own." },
   { title: "Post on Google", body: "The review is copied, Google opens, they paste and tap Post. Under a minute." },
+];
+
+const REPLY_STEPS = [
+  { title: "Connect Google once", body: "You open a secure Google link and allow CreateVerse to manage replies for your business. No password is shared with us." },
+  { title: "Approve your replies", body: "We set the reply for each star rating, or let AI write one for each review, in your language. Nothing goes out until you agree." },
+  { title: "Every review answered", body: "Every morning we check your profile and reply to each new review from your business name, good or bad." },
+];
+
+const SERVICE_CARDS: { service: Service; icon: typeof QrCode; name: string; title: string; body: string; points: string[] }[] = [
+  {
+    service: "qr",
+    icon: QrCode,
+    name: "Review QR",
+    title: "More Google reviews",
+    body: "A QR on your counter. Happy customers scan, tap the stars and post a ready review on Google in under a minute.",
+    points: ["Your own QR code and printed poster", "Review suggestions in your customers' languages", "Each review about the service they got", "Every rating can still be posted, as Google requires"],
+  },
+  {
+    service: "replies",
+    icon: MessageSquareReply,
+    name: "Auto-replies",
+    title: "Every review answered",
+    body: "Each new Google review gets a polite reply from your business, posted for you every day. You approve the wording first.",
+    points: ["Replies to 5-star praise and to complaints", "Same reply per star rating, or AI-written for each review", "In the review's language", "Stop any time by disconnecting Google"],
+  },
 ];
 
 const FAQS = [
@@ -31,8 +56,24 @@ const FAQS = [
     a: "English, Hindi, Hinglish, Punjabi, Haryanvi, Marathi, Gujarati, Tamil, Telugu and more. You pick the languages for your business, customers choose theirs on the review page, and they can always edit the text.",
   },
   {
+    q: "Which reviews get an auto-reply?",
+    a: "Every new review posted after auto-replies are turned on, whatever the star rating. Older reviews are left as they are, and so is any review you have already answered yourself.",
+  },
+  {
+    q: "Can I see the replies before they go out?",
+    a: "Yes. Before we turn it on, you approve the reply for each star rating, or the instructions for AI replies. For a sensitive complaint, the AI falls back to your approved reply instead of writing something new.",
+  },
+  {
+    q: "Do I give you my Google password?",
+    a: "No. You sign in on Google's own page and allow CreateVerse to manage review replies for your business. You can remove that access from your Google account at any time, and the replies stop.",
+  },
+  {
+    q: "Can I take only the QR, or only the replies?",
+    a: "Yes. Pick QR code, Auto-replies or Both on the sign-up form. You can add or drop a service later, and your plan changes with it.",
+  },
+  {
     q: "How do I pay?",
-    a: "No payment on this page. Our team calls you to confirm the plan, then you pay by UPI or bank transfer. Your QR code goes live as soon as payment is received.",
+    a: "No payment on this page. Our team calls you to confirm the plan, then you pay by UPI or bank transfer. Your service starts as soon as payment is received.",
   },
   {
     q: "I have more than one branch.",
@@ -44,7 +85,10 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
   const data = useMemo(() => ({ plans, categories }), [plans, categories]);
   // null = closed; "plans" = the plans step; any other string = the form with that plan ("" = none)
   const [popup, setPopup] = useState<string | null>(null);
-  const close = useCallback(() => setPopup(null), []);
+  const close = useCallback(() => {
+    setPopup(null);
+    setPopupService(undefined);
+  }, []);
 
   // Arriving from the homepage's "See plans" (?plans): open the plans pop-up straight away.
   useEffect(() => {
@@ -60,6 +104,17 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
   const [service, setService] = useState<Service>(defaultService(plans));
   const shown = plans.filter((p) => p.offering === service);
   const choose = (id: string) => setPopup(id);
+  // Which service the pop-up opens on; set when a service card or "Ask about" link is pressed.
+  const [popupService, setPopupService] = useState<Service | undefined>(undefined);
+  const missing = plans.length ? SERVICES.filter((s) => !services.includes(s)) : [];
+  /** A service card's button: that service's plans, or the form for it when it has no plans yet. */
+  const openService = (s: Service) => {
+    setPopupService(s);
+    if (services.includes(s)) {
+      setService(s);
+      setPopup("plans");
+    } else setPopup("");
+  };
 
   return (
     <div className={`${INK} bg-white`}>
@@ -80,8 +135,8 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
               Your happy customers, on Google.
             </h1>
             <p className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-[#102A43]/75 sm:text-lg">
-              A QR code for your counter. Customers scan it, tap the stars, pick a review that fits your business and post it.
-              It takes them under a minute and needs no app.
+              More reviews, and every one answered. A QR on your counter gets customers posting a review in under a minute,
+              and auto-replies answer each new Google review from your business, every day.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <a
@@ -107,8 +162,8 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
             <ul className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-[#102A43]/10 pt-6 sm:gap-5">
               {[
                 ["<1 min", "to post a review"],
+                ["Daily", "replies to new reviews"],
                 ["12+", "Indian languages"],
-                ["No app", "just the camera"],
               ].map(([big, small]) => (
                 <li key={big}>
                   <p className={`${DISPLAY} text-[22px] font-bold leading-tight sm:text-2xl`}>{big}</p>
@@ -121,32 +176,92 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
         </div>
       </section>
 
+      {/* The two services, side by side */}
+      <section id="services" className="scroll-mt-24 py-20 sm:py-28">
+        <div className="container-site">
+          <h2 className={`${DISPLAY} max-w-2xl text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>Two services. Take one, or both.</h2>
+          <p className="mt-4 max-w-2xl text-[#102A43]/70">The QR brings in new reviews. Auto-replies make sure every new review hears back from you.</p>
+          <div className="mt-10 grid gap-5 md:grid-cols-2">
+            {SERVICE_CARDS.map((c) => (
+              <div key={c.service} className="flex flex-col rounded-[26px] bg-white p-7 shadow-[0_1px_2px_rgba(16,42,67,0.05),0_18px_40px_-28px_rgba(16,42,67,0.35)] ring-1 ring-[#102A43]/[0.08] sm:p-9">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-11 items-center justify-center rounded-full bg-sky-50 text-[#0284C7] ring-1 ring-[#0284C7]/10">
+                    <c.icon className="size-5" />
+                  </span>
+                  <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#102A43]/55">{c.name}</span>
+                </div>
+                <h3 className={`${DISPLAY} mt-5 text-[28px] font-bold leading-tight tracking-[-0.02em]`}>{c.title}</h3>
+                <p className="mt-2 leading-relaxed text-[#102A43]/70">{c.body}</p>
+                <ul className="mt-6 space-y-3 text-[15px]">
+                  {c.points.map((pt) => (
+                    <li key={pt} className="flex items-start gap-3">
+                      <span className="mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full bg-sky-50 text-[#0284C7]">
+                        <Check className="size-3" strokeWidth={3} />
+                      </span>
+                      <span className="text-[#102A43]/80">{pt}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-auto flex flex-wrap items-center gap-3 pt-8">
+                  <button onClick={() => openService(c.service)} className="rounded-full bg-[#102A43] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#0B1B2E]">
+                    {services.includes(c.service) ? `See ${c.name} plans` : `Ask about ${c.name}`}
+                  </button>
+                  <a
+                    href={c.service === "qr" ? "#how" : "#review-replies"}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      document.getElementById(c.service === "qr" ? "how" : "review-replies")?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className="rounded-full px-4 py-3 text-sm font-bold text-[#102A43] ring-1 ring-[#102A43]/15 transition hover:bg-[#EAF2F8]"
+                  >
+                    How it works
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-col items-start gap-4 rounded-[26px] bg-gradient-to-br from-[#132F4C] to-[#0B1B2E] p-7 text-white shadow-[0_30px_60px_-28px_rgba(11,27,46,0.75)] sm:flex-row sm:items-center sm:justify-between sm:p-9">
+            <div>
+              <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-sky-200/80">Both together · Best value</p>
+              <p className={`${DISPLAY} mt-2 text-2xl font-bold tracking-[-0.02em] sm:text-[28px]`}>More reviews from the QR, and every one of them answered.</p>
+            </div>
+            <button onClick={() => openService("both")} className="shrink-0 rounded-full bg-white px-6 py-3 text-sm font-bold text-[#0B1B2E] transition hover:bg-sky-50">
+              {services.includes("both") ? "See plans for both" : "Ask about both"}
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* How it works: a real sequence, so it is numbered */}
-      <section id="how" className="scroll-mt-24 py-20 sm:py-28">
+      <section id="how" className="scroll-mt-24 border-t border-[#102A43]/10 py-20 sm:py-28">
         <div className="container-site">
           <h2 className={`${DISPLAY} max-w-2xl text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>Three taps from your counter to your Google listing.</h2>
-          <ol className="mt-24 grid gap-20 sm:mt-20 sm:grid-cols-3 sm:gap-8">
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="relative border-t-2 border-[#102A43] pt-6">
-                <span className={`${DISPLAY} absolute -top-[2px] right-0 -translate-y-full pb-1 text-6xl font-extrabold leading-none text-[#102A43]/[0.08]`} aria-hidden="true">
-                  {i + 1}
-                </span>
-                <h3 className={`${DISPLAY} text-2xl font-bold`}>{s.title}</h3>
-                <p className="mt-2 max-w-xs leading-relaxed text-[#102A43]/70">{s.body}</p>
-              </li>
-            ))}
-          </ol>
+          <p className="mt-4 text-[12px] font-bold uppercase tracking-[0.14em] text-[#102A43]/55">Review QR</p>
+          <Steps steps={QR_STEPS} />
         </div>
       </section>
 
       {/* Pricing */}
-      <section id="review-replies" className="border-t border-[#102A43]/10 py-12 sm:py-16">
+      {/* Auto-replies: how it works, and what Google access means (Google's app review reads this section) */}
+      <section id="review-replies" className="scroll-mt-24 border-t border-[#102A43]/10 bg-[#F6F9FC] py-20 sm:py-28">
         <div className="container-site">
-          <h2 className={`${DISPLAY} text-3xl font-bold tracking-tight`}>Google review replies</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-            Connect your Google Business Profile to let CreateVerse check new reviews for your selected location. With your approval, CreateVerse can post public replies using a template for each rating or draft personalized replies with AI. You can disconnect Google when you want to stop the service.
+          <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+            <div>
+              <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#102A43]/55">Auto-replies</p>
+              <h2 className={`${DISPLAY} mt-3 max-w-xl text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>Every Google review answered. Without you typing.</h2>
+              <p className="mt-5 max-w-xl leading-relaxed text-[#102A43]/70">
+                People read your replies before they call. A thank-you on praise and a calm answer to a complaint show an active, caring business.
+                Auto-replies do this for every new review, every day.
+              </p>
+            </div>
+            <ReplyArt />
+          </div>
+          <Steps steps={REPLY_STEPS} />
+          <p className="mt-16 max-w-3xl text-sm leading-relaxed text-slate-600">
+            How Google access works: you connect your Google Business Profile so CreateVerse can check new reviews for your selected location. With
+            your approval, CreateVerse posts public replies using a reply for each star rating, or drafts personalised replies with AI. You can disconnect Google whenever you want to stop the service.
           </p>
-          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
             <Link className="underline underline-offset-4" href="/services/google-review-qr/privacy">Privacy policy</Link>
             <Link className="underline underline-offset-4" href="/services/google-review-qr/terms">Service terms</Link>
           </div>
@@ -177,6 +292,20 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
           ) : (
             <div id="plan-cards" className="mt-8">
               <PlanCards key={service} plans={shown} onChoose={choose} />
+              {missing.length > 0 && (
+                <p className="mt-6 text-[15px] text-[#102A43]/70">
+                  Want {missing.map((m) => (m === "both" ? "both together" : m === "qr" ? "the QR code" : "auto-replies")).join(" or ")}?{" "}
+                  {missing.map((m, i) => (
+                    <span key={m}>
+                      {i > 0 && " · "}
+                      <button onClick={() => openService(m)} className="font-bold text-[#0369A1] underline underline-offset-4">
+                        Ask about {m === "both" ? "both" : m === "qr" ? "the QR code" : "auto-replies"}
+                      </button>
+                    </span>
+                  ))}{" "}
+                  and we&apos;ll share pricing on the call.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -201,7 +330,60 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
         </div>
       </section>
 
-      {popup !== null && <ReviewQrPlans onClose={close} initial={data} startPlanId={popup === "plans" ? undefined : popup} startService={service} />}
+      {popup !== null && <ReviewQrPlans onClose={close} initial={data} startPlanId={popup === "plans" ? undefined : popup} startService={popupService ?? service} />}
+    </div>
+  );
+}
+
+/** Numbered steps with the big faint numbers. */
+function Steps({ steps }: { steps: { title: string; body: string }[] }) {
+  return (
+    <ol className="mt-24 grid gap-20 sm:mt-20 sm:grid-cols-3 sm:gap-8">
+      {steps.map((s, i) => (
+        <li key={s.title} className="relative border-t-2 border-[#102A43] pt-6">
+          <span className={`${DISPLAY} absolute -top-[2px] right-0 -translate-y-full pb-1 text-6xl font-extrabold leading-none text-[#102A43]/[0.08]`} aria-hidden="true">
+            {i + 1}
+          </span>
+          <h3 className={`${DISPLAY} text-2xl font-bold`}>{s.title}</h3>
+          <p className="mt-2 max-w-xs leading-relaxed text-[#102A43]/70">{s.body}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A Google review with the owner's reply under it, drawn in HTML (example business, not a real review). */
+function ReplyArt() {
+  return (
+    <div className="relative mx-auto w-full max-w-md" aria-hidden="true">
+      <div className="rounded-[26px] bg-white p-5 shadow-[0_1px_2px_rgba(16,42,67,0.05),0_24px_50px_-28px_rgba(16,42,67,0.45)] ring-1 ring-[#102A43]/[0.08] sm:p-6">
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 items-center justify-center rounded-full bg-[#7C3AED] text-sm font-bold text-white">R</span>
+          <div>
+            <p className="text-[15px] font-semibold">Rohit Verma</p>
+            <p className="flex items-center gap-1.5 text-xs text-[#102A43]/50">
+              <span className="flex gap-0.5">
+                {[0, 1, 2, 3, 4].map((i) => <Star key={i} className="size-3 fill-[#F6B500] text-[#F6B500]" />)}
+              </span>
+              a day ago
+            </p>
+          </div>
+        </div>
+        <p className="mt-3 text-[15px] leading-relaxed text-[#102A43]/85">
+          Fresh kaju katli and very polite staff. They packed a gift box for us in five minutes. Will come again.
+        </p>
+        <div className="mt-4 rounded-2xl bg-[#F3F7FB] p-4">
+          <p className="text-xs font-semibold text-[#102A43]">
+            Response from the owner <span className="font-normal text-[#102A43]/50">· a day ago</span>
+          </p>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-[#102A43]/80">
+            Thank you so much, Rohit! We&apos;re glad you liked the kaju katli and the gift box. See you again soon. Team Sharma Sweets
+          </p>
+        </div>
+      </div>
+      <div className="absolute -bottom-5 right-4 flex items-center gap-2 rounded-full bg-[#102A43] px-4 py-2 text-xs font-semibold text-white shadow-[0_12px_28px_-12px_rgba(16,42,67,0.8)] sm:right-6">
+        <MessageSquareReply className="size-3.5 text-sky-300" /> Replied automatically
+      </div>
     </div>
   );
 }

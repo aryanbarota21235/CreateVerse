@@ -40,7 +40,12 @@ export default function ReviewQrPlans({
 }) {
   const [data, setData] = useState<Data | null>(initial ?? null);
   const [step, setStep] = useState<"plans" | "form">(startPlanId !== undefined || (initial && !initial.plans.length) ? "form" : "plans");
-  const firstService = (plans: PublicPlan[]) => plans.find((p) => p.id === startPlanId)?.offering ?? startService ?? defaultService(plans);
+  const firstService = (plans: PublicPlan[]) => {
+    const wanted = plans.find((p) => p.id === startPlanId)?.offering ?? startService;
+    // The plans step can only show a service that has plans; the form takes any service.
+    if (wanted && (startPlanId !== undefined || !plans.length || servicesOf(plans).includes(wanted))) return wanted;
+    return defaultService(plans);
+  };
   const [service, setService] = useState<Service>(firstService(initial?.plans ?? []));
   const [planId, setPlanId] = useState(startPlanId ?? (initial ? startPlan(initial.plans, firstService(initial.plans)) : ""));
 
@@ -100,7 +105,11 @@ export default function ReviewQrPlans({
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-[#F3F7FB]/95 px-4 pb-2 pt-4 sm:px-5">
           {step === "form" && plans.length > 0 ? (
             <button
-              onClick={() => setStep("plans")}
+              onClick={() => {
+                // A service picked on the form may have no plans yet: show one that has.
+                if (!services.includes(service)) pickService(defaultService(plans));
+                setStep("plans");
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/80 px-3 text-sm font-semibold hover:bg-white"
             >
               <ArrowLeft size={16} /> All plans

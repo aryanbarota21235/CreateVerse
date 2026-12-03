@@ -264,16 +264,17 @@ export const services: Service[] = [
   },
   {
     slug: "google-review-qr",
+    // Kept as is: the enquiry form sends this name to Make.com, the same as the sign-up form does.
     name: "Google Review QR System",
     shortName: "Google Review QR",
-    tagline: "More genuine Google reviews — one scan at the counter.",
+    tagline: "More genuine Google reviews, and every one answered.",
     description:
-      "A QR code for your counter, table or reception that turns happy (and unhappy) customers into written Google reviews in under a minute, with AI-suggested wording that fits your business.",
+      "Two services for your Google listing: a counter QR that turns customers into written Google reviews in under a minute, and auto-replies that answer every new review from your business, every day.",
     icon: "QrCode",
     priority: false,
-    metaTitle: "Google Review QR Code System for Businesses in Karnal",
+    metaTitle: "Google Review QR & Auto-Replies for Businesses in Karnal",
     metaDescription:
-      "Get more Google reviews with a CreateVerse review QR code. Customers scan, rate, pick AI-suggested wording they can edit, and post on Google in under a minute. Restaurants, clinics, salons and more.",
+      "Get more Google reviews with a CreateVerse review QR code, and have every new review answered automatically. Customers post in under a minute; replies go out daily. Restaurants, clinics, salons and more.",
     category: "Acquisition",
     problem: {
       title: "Happy customers rarely leave a review. Asking isn't enough.",
@@ -286,13 +287,15 @@ export const services: Service[] = [
       "AI-suggested review wording matched to your category and the star rating chosen",
       "One tap to copy the review and open your Google review form",
       "Dashboard of ratings given and reviews sent to Google",
+      "Auto-replies: a reply from your business on every new Google review, posted daily",
+      "Replies set per star rating or written by AI for each review, approved by you first",
       "Google Business Profile check: Place ID, categories and review link set up correctly",
     ],
     process: [
       { title: "Profile Check", desc: "We verify your Google Business Profile, find your Place ID and note what customers usually praise, so suggestions sound like your business." },
       { title: "QR & Poster", desc: "We set up your review page and hand over a print-ready poster for counters, tables, receptions or invoices." },
       { title: "Go Live", desc: "Your staff ask customers to scan at the right moment: after the meal, the appointment or the handover." },
-      { title: "Track & Reply", desc: "We watch ratings and reviews sent to Google, and help you reply to reviews so new searchers see an active, responsive business." },
+      { title: "Track & Reply", desc: "We watch ratings and reviews sent to Google, and with auto-replies every new review is answered daily, so searchers see an active, responsive business." },
     ],
     benefits: [
       "More written Google reviews without chasing customers",
@@ -306,6 +309,7 @@ export const services: Service[] = [
       { q: "What happens if a customer gives 1 or 2 stars?", a: "They can still post. The suggested wording is polite and constructive, so the review says what needs improving without being abusive. Google's rules don't allow sending only happy customers to Google, and this system doesn't." },
       { q: "Are the reviews written by AI?", a: "The AI suggests short drafts that fit your business and the rating chosen. The customer picks one, edits it to match their experience, or writes their own. Drafts never invent details like names, prices or results." },
       { q: "Which businesses is this for?", a: "Any business with walk-in or in-person customers and a Google Business Profile: restaurants, clinics, salons, gyms, hotels, showrooms and institutes." },
+      { q: "Can you reply to our Google reviews too?", a: "Yes. With auto-replies, every new Google review gets a reply from your business each day: a reply you approve for each star rating, or one written by AI for that review. You connect Google once and can disconnect any time." },
       { q: "Can I use it for more than one branch?", a: "Yes. Each branch gets its own QR code linked to its own Google listing, with separate numbers for each." },
     ],
   },

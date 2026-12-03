@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, QrCode, Star } from "lucide-react";
+import { ArrowRight, MessageSquareReply, QrCode, Star } from "lucide-react";
 
 /*
  * Homepage feature for the Google Review QR service, above the practice-area panel.
@@ -11,7 +11,11 @@ import { ArrowRight, QrCode, Star } from "lucide-react";
  * (float-soft, star-pop, node-ring), which art-pauser stops when it's off screen.
  */
 
-const POINTS = ["Review ready in about 30 seconds", "AI-written, never repeated", "Print-ready QR poster included"];
+const POINTS = [
+  "Review QR: customers post a ready review in about 30 seconds",
+  "Auto-replies: every new Google review answered, every day",
+  "Take one service or both, in your customers' languages",
+];
 
 export default function ReviewQrFeature() {
 
@@ -31,20 +35,23 @@ export default function ReviewQrFeature() {
             <span className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-br from-brand-sky to-white text-accent ring-1 ring-accent/10">
               <QrCode className="h-5 w-5" />
             </span>
+            <span className="-ml-5 flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-gradient-to-br from-brand-sky to-white text-accent ring-1 ring-accent/10 ring-offset-2 ring-offset-white">
+              <MessageSquareReply className="h-5 w-5" />
+            </span>
             <span className="rounded-full bg-brand-orange/10 px-2.5 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-brand-orange">
               New service
             </span>
           </div>
 
           <span className="mt-5 sm:mt-7 block text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-ink/55">
-            Google Review QR
+            Google Review QR &amp; Auto-replies
           </span>
           <h3 className="mt-1.5 font-display text-[26px] min-[390px]:text-[28px] sm:text-[36px] xl:text-[40px] font-bold leading-[1.08] tracking-[-0.03em] text-ink">
-            Turn every happy customer into a <span className="text-accent">Google review.</span>
+            More Google reviews, and <span className="text-accent">every one answered.</span>
           </h3>
           <p className="mt-3 sm:mt-4 max-w-[34rem] text-[14px] sm:text-[15.5px] leading-relaxed text-ink/70">
-            One QR on your counter. Customers scan, tap the stars, pick a ready review about what they got done, and post it on
-            Google in one tap. More reviews, better ranking for &ldquo;best in your city&rdquo; searches.
+            A QR on your counter gets happy customers posting a ready review on Google in one tap. Auto-replies then answer every
+            new review from your business name. More reviews, better ranking for &ldquo;best in your city&rdquo; searches.
           </p>
 
           <ul className="mt-4 sm:mt-6 grid gap-2 sm:gap-2.5">
@@ -66,10 +73,10 @@ export default function ReviewQrFeature() {
               <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
             </Link>
             <Link
-              href="/services/google-review-qr#how"
+              href="/services/google-review-qr#services"
               className="pressable inline-flex h-12 items-center whitespace-nowrap rounded-full bg-white px-5 sm:px-6 text-[13.5px] sm:text-sm font-semibold text-ink ring-1 ring-ink/15 transition-colors hover:ring-accent hover:text-accent"
             >
-              How it works
+              See both services
             </Link>
           </div>
         </div>
@@ -173,7 +180,9 @@ function ReviewQrArt() {
         </span>
         <span>
           <span className="block font-display text-[11.5px] sm:text-[14px] font-bold tracking-tight text-ink">New 5-star review</span>
-          <span className="block text-[10px] sm:text-[12px] text-ink/55">Posted on Google just now</span>
+          <span className="flex items-center gap-1 text-[10px] sm:text-[12px] text-ink/55">
+            <MessageSquareReply className="h-3 w-3 text-accent" /> Replied automatically
+          </span>
         </span>
       </div>
     </div>
