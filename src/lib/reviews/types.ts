@@ -194,6 +194,9 @@ export function subscriptionOf(b: Pick<ReviewBusiness, "active" | "paidUntil">, 
 export const isLive = (b: Pick<ReviewBusiness, "active" | "paidUntil">) =>
   ["Active", "Expiring"].includes(subscriptionOf(b));
 
+/** Google auto-replies run only while a payment covers today. "Pause QR" does not stop them. */
+export const isPaidUp = (b: Pick<ReviewBusiness, "paidUntil">, today = todayIST()) => Boolean(b.paidUntil) && b.paidUntil >= today;
+
 /** Adds whole months to a "YYYY-MM-DD" date, returning the day before (a 1-month plan from 1 Jan runs to 31 Jan). */
 export function addMonths(from: string, months: number): string {
   const d = new Date(`${from}T00:00:00Z`);

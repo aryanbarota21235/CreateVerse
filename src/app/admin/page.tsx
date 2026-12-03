@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Inbox, Store, AlarmClock, IndianRupee, MessageSquareText } from "lucide-react";
 import { listEnquiries, listPlans, listSignups } from "@/lib/admin-data";
 import { listBusinesses, listPayments } from "@/lib/reviews/store";
-import { inr, subscriptionOf, todayIST } from "@/lib/reviews/types";
+import { CLIENT_OFFERING_LABELS, hasReviewQr, inr, subscriptionOf, todayIST } from "@/lib/reviews/types";
+import { replyStatusByBusiness } from "@/lib/reviews/auto-replies";
+import { REPLY_STATUS_TONE } from "@/lib/reviews/replies-types";
 import { PageHead, Panel, Pill, Tile, TABLE, TD, TH, TR, fmtDate } from "./kit";
 
 export const metadata = { title: "Overview" };
@@ -28,13 +30,17 @@ export default async function Overview() {
   const newSignups = signups.filter((s) => s.status === "New");
   const newEnquiries = enquiries.filter((e) => e.status === "New").length;
   const planName = (id: string) => plans.find((p) => p.id === id)?.name ?? "—";
+  const replyStatuses = await replyStatusByBusiness(businesses);
+  const liveQr = businesses.filter((b) => liveIds.has(b.id) && hasReviewQr(b)).length;
+  const repliesOn = Object.values(replyStatuses).filter((s) => s === "On").length;
+  const replyTodo = businesses.filter((b) => replyStatuses[b.id] && replyStatuses[b.id] !== "On" && replyStatuses[b.id] !== "Off");
 
   return (
     <>
       <PageHead title="Overview" sub="What needs the team today." />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Tile label="New sign-ups" value={newSignups.length} sub="Waiting for a call" icon={Inbox} tone={newSignups.length ? "brand" : "plain"} href="/admin/leads" />
-        <Tile label="Live review clients" value={live} sub={`${businesses.length} clients in all`} icon={Store} tone="good" href="/admin/clients" />
+        <Tile label="Paid-up clients" value={live} sub={`${liveQr} live QR · ${repliesOn} auto-replying · ${businesses.length} in all`} icon={Store} tone="good" href="/admin/clients" />
         <Tile label="Need renewal or payment" value={attention.length} sub="Expiring, expired or unpaid" icon={AlarmClock} tone={attention.length ? "warn" : "plain"} href="/admin/clients" />
         <Tile label="Collected this month" value={inr(collected)} sub={payers ? `From ${payers} active client${payers === 1 ? "" : "s"}` : "From active clients"} icon={IndianRupee} />
         <Tile label="New enquiries" value={newEnquiries} sub="From website forms" icon={MessageSquareText} tone={newEnquiries ? "brand" : "plain"} href="/admin/leads" />
@@ -85,6 +91,25 @@ export default async function Overview() {
           )}
         </Panel>
       </div>
+
+      {replyTodo.length > 0 && (
+        <div className="mt-4">
+          <Panel title="Google replies to finish" count={replyTodo.length} actions={<Link href="/admin/clients" className="text-xs font-semibold text-accent-dim hover:underline">All clients</Link>}>
+            <table className={TABLE}>
+              <thead><tr><th className={TH}>Client</th><th className={TH}>Services</th><th className={TH}>Replies</th></tr></thead>
+              <tbody>
+                {replyTodo.slice(0, 8).map((b) => (
+                  <tr key={b.id} className={TR}>
+                    <td className={TD}><div className="font-semibold text-slate-900">{b.name}</div><div className="text-xs text-slate-500">{b.phone || b.city}</div></td>
+                    <td className={`${TD} whitespace-nowrap`}>{CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}</td>
+                    <td className={TD}><Pill tone={REPLY_STATUS_TONE[replyStatuses[b.id]]}>{replyStatuses[b.id]}</Pill></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

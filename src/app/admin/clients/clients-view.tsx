@@ -21,6 +21,16 @@ import {
 import { Dialog, DialogButtons, Empty, PageHead, Panel, Pill, Problem, Status, TABLE, TD, TH, TR, Tile, fmtDate, useAction, type Tone } from "../ui";
 import BusinessDialog, { formFrom } from "./business-dialog";
 import RepliesDialog from "./replies-dialog";
+import { REPLY_STATUS_TONE as REPLY_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
+const REPLY_NEXT: Record<ReplyStatus, string> = {
+  "Connect Google": "Next: send the client a link to connect their Google account.",
+  "Choose location": "Next: choose the client’s Google Maps listing.",
+  "Approval needed": "Next: get the client’s OK for all star ratings and turn it on again.",
+  Off: "Set up and saved, but switched off.",
+  "Not paid": "Turned on, but paused: record a payment to start replies.",
+  "Check failed": "The last check failed. Open Reply settings to see why.",
+  On: "New Google reviews get a reply every day at about 10 a.m.",
+};
 import { downloadPoster, downloadQr } from "./downloads";
 
 const NO_STATS: ReviewStats = { scans: 0, copied: 0, byRating: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
@@ -51,7 +61,7 @@ export default function ClientsView({
   storage,
 }: {
   businesses: ReviewBusiness[];
-  replyStatuses: Record<string, string>;
+  replyStatuses: Record<string, ReplyStatus>;
   stats: Record<string, ReviewStats>;
   plans: Plan[];
   aiProviders: string[];
@@ -128,7 +138,7 @@ export default function ClientsView({
                       </td>
                       <td className={`${TD} whitespace-nowrap`}>
                         {CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}
-                        {replyStatuses[b.id] && <div className="text-xs text-slate-500">Auto-replies · {replyStatuses[b.id]}</div>}
+                        {replyStatuses[b.id] && <div className="mt-1"><Pill tone={REPLY_TONE[replyStatuses[b.id]]}>Replies: {replyStatuses[b.id]}</Pill></div>}
                       </td>
                       <td className={`${TD} whitespace-nowrap`}>{plan ? plan.name : <span className="text-slate-400">No plan</span>}</td>
                       <td className={TD}>
@@ -193,7 +203,7 @@ function ClientPanel({
 }: {
   b: ReviewBusiness;
   stats: ReviewStats;
-  replyStatus?: string;
+  replyStatus?: ReplyStatus;
   plans: Plan[];
   source?: string[];
   origin: string;
@@ -250,6 +260,10 @@ function ClientPanel({
 
   return (
     <Dialog title={b.name} onClose={onClose} wide>
+      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+        Services: <span className="font-semibold text-[#102A43]">{CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}</span>
+        <button type="button" onClick={() => setView("edit")} className="text-xs font-semibold text-accent-dim hover:underline">Change</button>
+      </p>
       {/* QR */}
       {qrEnabled && <div className="flex flex-col gap-5 sm:flex-row">
         {qr ? (
@@ -335,8 +349,8 @@ function ClientPanel({
       {hasReviewReplies(b) && (
         <div className={`${section} flex flex-wrap items-center justify-between gap-3`}>
           <div>
-            <p className={heading}>Google replies</p>
-            <p className="mt-1 text-sm text-slate-600">Auto-replies · {replyStatus}</p>
+            <p className={heading}>Google review replies</p>
+            {replyStatus && <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600"><Pill tone={REPLY_TONE[replyStatus]}>{replyStatus}</Pill>{REPLY_NEXT[replyStatus]}</p>}
           </div>
           <button onClick={() => setView("replies")} className={PRIMARY}>
             <MessageSquareReply size={16} /> Reply settings

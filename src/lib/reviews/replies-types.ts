@@ -32,3 +32,19 @@ export interface ReplySettingsView {
   lastPosted: number;
   lastError: string | null;
 }
+
+export type ReplyStatus = "Connect Google" | "Choose location" | "Approval needed" | "Off" | "Not paid" | "Check failed" | "On";
+
+/** One status word per client, the same in the client list, the client panel and the overview. */
+export function replyStatus(s: { connected: boolean; locationId: string; enabled: boolean; lastError: string | null; needsRatingApproval: boolean; paid: boolean }): ReplyStatus {
+  if (!s.connected) return "Connect Google";
+  if (!s.locationId) return "Choose location";
+  if (s.needsRatingApproval) return "Approval needed";
+  if (!s.enabled) return "Off";
+  if (!s.paid) return "Not paid";
+  return s.lastError ? "Check failed" : "On";
+}
+
+export const REPLY_STATUS_TONE: Record<ReplyStatus, "plain" | "good" | "warn" | "bad"> = {
+  "Connect Google": "warn", "Choose location": "warn", "Approval needed": "warn", Off: "plain", "Not paid": "bad", "Check failed": "bad", On: "good",
+};

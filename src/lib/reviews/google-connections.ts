@@ -65,7 +65,7 @@ export async function getClientConnection(business: ReviewBusiness) {
 
 export async function listClientConnectionVersions() {
   const rows = await db.list<Connection>(CONNECTIONS);
-  return new Map(rows.map(({ id, enrollmentId, version }) => [id, { enrollmentId, version }]));
+  return new Map(rows.map(({ id, enrollmentId, version, encryptedToken }) => [id, { enrollmentId, version, connected: Boolean(encryptedToken) }]));
 }
 
 export const hasClientGoogleAccess = (connection: Connection | null) =>

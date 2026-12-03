@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import * as db from "@/lib/db";
 import { BadInput } from "@/lib/admin-api";
 import { askJson, replyProvider } from "./ai";
-import { getGoogleReview, googleAccessToken, GoogleRequestError, listGoogleReviews, publishGoogleReply, validGoogleId, type GoogleReview } from "./business-profile";
+import { agencyGoogleConfigured, getGoogleReview, googleAccessToken, GoogleRequestError, listGoogleReviews, publishGoogleReply, validGoogleId, type GoogleReview } from "./business-profile";
 import { getClientConnection, listClientConnectionVersions, refreshTokenFor } from "./google-connections";
-import { DEFAULT_REPLY_TEMPLATES, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type ReplyRating, type ReplySettingsView, type ReplyTemplates } from "./replies-types";
+import { DEFAULT_REPLY_TEMPLATES, replyStatus, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type ReplyRating, type ReplySettingsView, type ReplyTemplates } from "./replies-types";
 import { getBusiness } from "./store";
-import { hasReviewReplies, type ReviewBusiness } from "./types";
+import { hasReviewReplies, isPaidUp, type ReviewBusiness } from "./types";
 
 const COLLECTION = "google-reply-settings";
 const LEASE_MS = 90_000;
@@ -157,7 +157,7 @@ async function writeAiReply(business: ReviewBusiness, settings: ReplySettings, r
   return result?.value.reply ?? null;
 }
 
-type RunResult = { posted: number; error?: string; skipped?: boolean };
+type RunResult = { posted: number; error?: string; skipped?: boolean; unpaid?: boolean };
 
 /** The public review stays in Google. Only settings and the last run's status live in Supabase. */
 export async function runAutoReplies(business: ReviewBusiness, signal = AbortSignal.timeout(42_000)): Promise<RunResult> {
@@ -166,6 +166,7 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
   if (!current?.enabledSince || !view.enabled || Date.parse(current.leaseUntil ?? "") > Date.now()) {
     return { posted: 0, skipped: true };
   }
+  if (!isPaidUp(business)) return { posted: 0, skipped: true, unpaid: true };
 
   const started = new Date().toISOString();
   const { id, createdAt: _createdAt, ...settings } = current;
@@ -205,7 +206,7 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
           if (!unchanged || unchanged.updateTime !== fresh.updateTime || eligibleRating(unchanged, since) !== rating) continue;
         }
         const [latest, client, latestConnection] = await Promise.all([db.get<ReplySettings>(COLLECTION, id), getBusiness(id), getClientConnection(business)]);
-        if (latest?.version !== lease.version || !client || !publicSettings(client, latest, latestConnection?.version).enabled || Date.parse(lease.leaseUntil) <= Date.now()) {
+        if (latest?.version !== lease.version || !client || !isPaidUp(client) || !publicSettings(client, latest, latestConnection?.version).enabled || Date.parse(lease.leaseUntil) <= Date.now()) {
           return { posted, skipped: true };
         }
         await publishGoogleReply(accessToken, current, review.reviewId, comment, signal);
@@ -236,7 +237,7 @@ export async function enrolledReplyChecks(businesses: ReviewBusiness[]) {
     .sort((a, b) => (a.lastCheckAt ?? "").localeCompare(b.lastCheckAt ?? ""))
     .flatMap((row) => {
       const business = byId.get(row.id);
-      if (!business || !row.enabledSince) return [];
+      if (!business || !row.enabledSince || !isPaidUp(business)) return [];
       const connection = versions.get(row.id);
       const version = connection?.enrollmentId === business.replyEnrollmentId ? connection?.version : undefined;
       return publicSettings(business, row, version).enabled ? [business] : [];
@@ -250,7 +251,7 @@ export async function replyStatusByBusiness(businesses: ReviewBusiness[]) {
     const connection = versions.get(business.id);
     const version = connection?.enrollmentId === business.replyEnrollmentId ? connection?.version : undefined;
     const { enabled, locationId, lastError, needsRatingApproval } = publicSettings(business, settings.get(business.id) ?? null, version);
-    if (needsRatingApproval) return [business.id, "Approval needed"];
-    return [business.id, enabled ? lastError ? "Check failed" : "On" : locationId ? "Off" : "Setup needed"];
+    return [business.id, replyStatus({ connected: version ? Boolean(connection?.connected) : agencyGoogleConfigured(), locationId, enabled, lastError, needsRatingApproval, paid: isPaidUp(business) })];
   }));
 }
+

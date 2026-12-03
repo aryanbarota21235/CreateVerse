@@ -1,15 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ExternalLink, RefreshCw } from "lucide-react";
-import { FIELD, LABEL, PLAIN } from "@/lib/reviews/look";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check, Copy, ExternalLink, Link2, MessageCircle, RefreshCw } from "lucide-react";
+import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import { REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
 import type { ReviewBusiness } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 
-type Setup = { settings: ReplySettingsView; googleConfigured: boolean; clientConnectConfigured: boolean; clientConnected: boolean; aiConfigured: boolean };
+type Setup = {
+  settings: ReplySettingsView;
+  googleConfigured: boolean;
+  clientConnectConfigured: boolean;
+  clientConnected: boolean;
+  aiConfigured: boolean;
+  missingServerSettings: string[];
+  paidUp: boolean;
+};
 type Rule = Pick<ReplySettingsView, "accountId" | "locationId" | "mode" | "templates" | "tone" | "enabled">;
 const profileKey = (profile: Pick<GoogleProfile, "accountId" | "locationId">) => profile.locationId ? `${profile.accountId}:${profile.locationId}` : "";
+const OUTLINE = `${PLAIN} ring-1 ring-slate-200`;
+
+function Step({ n, title, done, locked, lockedText, children }: { n: number; title: string; done: boolean; locked?: boolean; lockedText?: string; children: ReactNode }) {
+  return (
+    <section className={`rounded-2xl bg-white p-4 ring-1 ${done ? "ring-emerald-200" : "ring-[#102A43]/[0.08]"}`}>
+      <div className="flex items-center gap-3">
+        <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-emerald-600 text-white" : locked ? "bg-slate-100 text-slate-400" : "bg-accent text-white"}`}>
+          {done ? <Check size={15} /> : n}
+        </span>
+        <h3 className={`text-[15px] font-semibold ${locked ? "text-slate-400" : "text-[#102A43]"}`}>{title}</h3>
+        {done && <span className="ml-auto text-xs font-semibold text-emerald-700">Done</span>}
+      </div>
+      {locked ? <p className="mt-2 pl-10 text-sm text-slate-500">{lockedText}</p> : <div className="mt-3 space-y-3 sm:pl-10">{children}</div>}
+    </section>
+  );
+}
 
 export default function RepliesDialog({ business, onClose }: { business: ReviewBusiness; onClose: () => void }) {
   const url = `/api/admin/businesses/${business.id}/replies`;
@@ -37,11 +61,25 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
     return () => controller.abort();
   }, [url, reload]);
 
-  function update(patch: Partial<Rule>) {
-    setDraft((previous) => previous && { ...previous, ...patch });
-    setConfirmed(false);
-    setNote("");
-  }
+  // While a link is out, check every few seconds whether the client has finished connecting.
+  const waiting = Boolean(invite) && setup !== null && !setup.clientConnected;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(url);
+        const data = (await response.json()) as Setup;
+        if (response.ok && data.clientConnected) {
+          setSetup((previous) => previous && { ...previous, clientConnected: true, googleConfigured: data.googleConfigured });
+          setInvite("");
+          setNote("The client connected their Google account. Now choose their location.");
+        }
+      } catch {
+        /* the next tick tries again */
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [waiting, url]);
 
   async function loadProfiles() {
     setReadingProfiles(true);
@@ -50,12 +88,27 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
       const response = await fetch(`${url}/connection`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load Google profiles.");
-      setProfiles(data.profiles as GoogleProfile[]);
+      const list = data.profiles as GoogleProfile[];
+      setProfiles(list);
+      // One location only: pick it, so the admin does not have to.
+      if (list.length === 1) setDraft((previous) => previous && !previous.locationId ? { ...previous, accountId: list[0].accountId, locationId: list[0].locationId } : previous);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Could not load Google profiles.");
     } finally {
       setReadingProfiles(false);
     }
+  }
+
+  const connected = Boolean(setup?.googleConfigured);
+  useEffect(() => {
+    if (connected && profiles === null && !readingProfiles) loadProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected]);
+
+  function update(patch: Partial<Rule>) {
+    setDraft((previous) => previous && { ...previous, ...patch });
+    setConfirmed(false);
+    setNote("");
   }
 
   if (!setup || !draft) {
@@ -73,17 +126,24 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
   const dirty = ruleChanged || saved.enabled !== draft.enabled || toneChanged;
   const selected = profileKey(draft);
   const hasSelectedOption = profiles?.some((profile) => profileKey(profile) === selected);
+  const located = Boolean(draft.locationId);
+  const aiBlocked = draft.mode === "ai" && !setup.aiConfigured;
+  const missing = setup.missingServerSettings;
+  const phone = business.phone.replace(/\D/g, "");
+  const whatsapp = invite && phone
+    ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(`Hi, please open this link and sign in with the Google account that manages ${business.name} on Google Maps, then press Allow. It lets CreateVerse reply to your Google reviews. The link works once, for 24 hours.\n\n${invite}`)}`
+    : "";
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!dirty || (needsApproval && !confirmed)) return;
+    if (!dirty || (needsApproval && !confirmed) || aiBlocked) return;
     const data = await run(url, "PATCH", { ...draft, confirmed });
     if (data) {
       const settings = data.settings as ReplySettingsView;
       setSetup((previous) => previous && { ...previous, settings });
       setDraft(settings);
       setConfirmed(false);
-      setNote(settings.enabled ? "Auto-replies are enabled." : "Reply settings saved.");
+      setNote(settings.enabled ? (setup?.paidUp ? "Auto-replies are on. New reviews get a reply at the next daily check (about 10 a.m.)." : "Saved. Auto-replies start once a payment is recorded.") : "Reply settings saved. Auto-replies are off.");
     }
   }
 
@@ -95,10 +155,11 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
     const result = data.result as { posted: number; error?: string; skipped?: boolean };
     setSetup((previous) => previous && { ...previous, settings });
     setDraft(settings);
-    if (!result.error) setNote(result.skipped ? "A check is already running or the settings changed." : `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.`);
+    if (!result.error) setNote(result.skipped ? "A check is already running or the settings changed. Try again in a minute." : `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.`);
   }
 
   async function createLink() {
+    setNote("");
     const data = await run(`${url}/connection`, "POST");
     if (typeof data?.url === "string") setInvite(data.url);
   }
@@ -106,127 +167,156 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(invite);
-      setNote("Connection link copied.");
+      setNote("Link copied. Send it to the client.");
     } catch {
-      setNote("Select and copy the link above.");
+      setNote("Select the link above and copy it.");
     }
   }
 
   function refreshConnection() {
     setProfiles(null);
+    setInvite("");
     setConfirmed(false);
     setLoadError("");
+    setNote("");
     setReload((value) => value + 1);
   }
 
   async function disconnect() {
-    if (!confirm("Disconnect this client’s Google account and stop auto-replies?")) return;
+    if (!confirm("Disconnect this client’s Google account? Auto-replies stop until they connect again.")) return;
     if (await run(`${url}/connection`, "DELETE")) {
-      setInvite("");
-      setNote("Google account disconnected. Auto-replies are off.");
       refreshConnection();
+      setNote("Google account disconnected. Auto-replies are off.");
     }
   }
 
+  const status = !connected ? "Not connected"
+    : !saved.locationId ? "Connected, no location chosen"
+    : saved.enabled ? (setup.paidUp ? "On" : "On, but paused until a payment is recorded")
+    : "Off";
+
   return (
     <Dialog title={`Google replies for ${business.name}`} onClose={onClose} onSubmit={save} wide
-      footer={<DialogButtons onClose={onClose} busy={busy} disabled={!dirty || (needsApproval && !confirmed)} label="Save reply settings" />}>
-      <fieldset disabled={busy} className="space-y-4">
-        <div className="rounded-xl border border-slate-200 p-3.5">
-          <p className={LABEL}>Client Google connection</p>
-          <p className="text-sm text-slate-600">
-            {setup.clientConnected ? "The client has connected their Google account." : "Share a private link so the client can connect the Google account that manages their listing."}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" className={`${PLAIN} ring-1 ring-slate-200`} disabled={!setup.clientConnectConfigured || dirty} onClick={createLink}>{setup.clientConnected ? "Create reconnect link" : "Create client link"}</button>
-            <button type="button" className={PLAIN} disabled={dirty} onClick={refreshConnection}>Refresh connection</button>
-            {setup.clientConnected && <button type="button" className={PLAIN} disabled={dirty} onClick={disconnect}>Disconnect</button>}
-          </div>
-          {!setup.clientConnectConfigured && <p className="mt-2 text-xs text-slate-500">Configure the client OAuth credentials and connection secret to create links.</p>}
-          {invite && <div className="mt-2 flex flex-wrap gap-2">
-            <input aria-label="Private Google connection link" className={`${FIELD} min-w-48 flex-1`} readOnly value={invite} onFocus={(event) => event.target.select()} />
-            <button type="button" className={PLAIN} onClick={copyLink}>Copy link</button>
-            <p className="w-full text-xs text-slate-500">Share only with this client. The link expires after 24 hours or once used.</p>
-          </div>}
+      footer={<DialogButtons onClose={onClose} busy={busy} disabled={!dirty || (needsApproval && !confirmed) || aiBlocked} label="Save reply settings" />}>
+      <p className="mb-3 text-sm text-slate-600">
+        Status: <span className="font-semibold text-[#102A43]">{status}</span>. Replies go out once a day, at about 10 a.m., to new reviews that have no reply yet.
+      </p>
+
+      {missing.length > 0 && (
+        <div className="mb-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+          <p className="font-semibold">The website is missing Google settings, so client links can’t be made yet.</p>
+          <p className="mt-1">In Vercel, open the project → Settings → Environment Variables, add these, then redeploy:</p>
+          <ul className="mt-1 list-disc pl-5 font-mono text-xs">{missing.map((name) => <li key={name}>{name}</li>)}</ul>
+          <p className="mt-1 text-xs">GBP_CLIENT_ID and GBP_CLIENT_SECRET come from Google Cloud → APIs &amp; Services → Credentials (OAuth client, Web application, redirect URI https://www.createverse.in/api/reviews/google/callback). GBP_CONNECTION_SECRET and CRON_SECRET are any long random text you make up; never change GBP_CONNECTION_SECRET later.</p>
         </div>
-        <div>
-          <label htmlFor="reply-profile" className={LABEL}>Google Business Profile</label>
+      )}
+
+      <fieldset disabled={busy} className="space-y-3">
+        <Step n={1} title="Connect the client’s Google account" done={connected}>
+          {connected ? (
+            <>
+              <p className="text-sm text-slate-600">{setup.clientConnected ? "The client has connected the Google account that manages their listing." : "Using the CreateVerse Google account that already manages this listing."}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={OUTLINE} disabled={!setup.clientConnectConfigured || dirty} onClick={createLink}><Link2 size={15} /> New link to reconnect</button>
+                {setup.clientConnected && <button type="button" className={PLAIN} disabled={dirty} onClick={disconnect}>Disconnect</button>}
+              </div>
+            </>
+          ) : (
+            <>
+              <ol className="list-decimal space-y-0.5 pl-5 text-sm text-slate-600">
+                <li>Press <b>Create link</b> and send it to the client (WhatsApp is easiest).</li>
+                <li>The client opens it, signs in with the Google account that owns or manages their business on Google Maps, and presses <b>Allow</b>.</li>
+                <li>This step turns green by itself once they’re done. The link works once, for 24 hours.</li>
+              </ol>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={invite ? OUTLINE : PRIMARY} disabled={!setup.clientConnectConfigured || dirty} onClick={createLink}><Link2 size={15} /> {invite ? "Make a new link" : "Create link"}</button>
+                <button type="button" className={PLAIN} disabled={dirty} onClick={refreshConnection}><RefreshCw size={15} /> Check again</button>
+              </div>
+            </>
+          )}
+          {invite && (
+            <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+              <input aria-label="Private Google connection link" className={FIELD} readOnly value={invite} onFocus={(event) => event.target.select()} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={OUTLINE} onClick={copyLink}><Copy size={15} /> Copy link</button>
+                {whatsapp
+                  ? <a className={OUTLINE} href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={15} /> Send on WhatsApp</a>
+                  : <span className="self-center text-xs text-slate-500">Add the client’s phone in Edit details to send it on WhatsApp.</span>}
+              </div>
+              {waiting && <p className="text-xs text-slate-500">Waiting for the client to connect…</p>}
+            </div>
+          )}
+        </Step>
+
+        <Step n={2} title="Choose the business location" done={connected && located} locked={!connected} lockedText="Available once the Google account is connected.">
+          <p className="text-sm text-slate-600">These are the Google Maps listings the connected account manages. Pick this client’s shop.</p>
           <div className="flex flex-wrap gap-2">
-            <select id="reply-profile" className={`${FIELD} min-w-48 flex-1`} value={selected} onChange={(e) => {
+            <select id="reply-profile" aria-label="Google Business Profile" className={`${FIELD} min-w-48 flex-1`} value={selected} onChange={(e) => {
               const [accountId = "", locationId = ""] = e.target.value.split(":");
               update({ accountId, locationId, ...(locationId ? {} : { enabled: false }) });
             }}>
-              <option value="">No profile linked</option>
-              {selected && !hasSelectedOption && <option value={selected}>Linked location {draft.locationId}</option>}
-              {profiles?.map((profile) => <option value={profileKey(profile)} key={profileKey(profile)}>{profile.title}{profile.address ? ` · ${profile.address}` : ""} · {profile.locationId} ({profile.accountId})</option>)}
+              <option value="">{readingProfiles ? "Loading listings…" : "Choose a listing"}</option>
+              {selected && !hasSelectedOption && <option value={selected}>Saved listing ({draft.locationId})</option>}
+              {profiles?.map((profile) => <option value={profileKey(profile)} key={profileKey(profile)}>{profile.title}{profile.address ? ` · ${profile.address}` : ""}</option>)}
             </select>
-            <button type="button" disabled={!setup.googleConfigured || readingProfiles} className={`${PLAIN} ring-1 ring-slate-200`} onClick={loadProfiles}>
-              <RefreshCw size={15} className={readingProfiles ? "animate-spin" : ""} /> {readingProfiles ? "Loading…" : "Load profiles"}
+            <button type="button" disabled={readingProfiles} className={OUTLINE} onClick={loadProfiles}>
+              <RefreshCw size={15} className={readingProfiles ? "animate-spin" : ""} /> Reload
             </button>
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            {!setup.googleConfigured ? "Connect the client’s Google account to load their profiles." : profiles?.length === 0 ? "No profiles found. Ask the client to connect an account that manages their listing." : "Select the client’s verified location from the connected account."}
-          </p>
-        </div>
+          {profiles?.length === 0 && <p className="text-xs text-amber-800">This Google account doesn’t manage any listing. Ask the client to connect the account that does (Disconnect, then send a new link).</p>}
+        </Step>
 
-        <div>
-          <label htmlFor="reply-mode" className={LABEL}>Reply mode</label>
-          <select id="reply-mode" value={draft.mode} className={FIELD} onChange={(e) => update({ mode: e.target.value as ReplyMode })}>
-            <option value="template">Template</option>
-            <option value="ai">AI with API key</option>
-          </select>
-        </div>
-
-        {draft.mode === "ai" && (
+        <Step n={3} title="Write the replies" done={connected && located && !aiBlocked} locked={!connected || !located} lockedText="Available once a location is chosen.">
           <div>
-            <label htmlFor="reply-tone" className={LABEL}>AI writing instructions</label>
-            <textarea id="reply-tone" rows={2} className={FIELD} maxLength={300} value={draft.tone} onChange={(e) => update({ tone: e.target.value })} placeholder="Optional. Example: friendly, concise, and no emojis." />
-            <p className="mt-1 text-xs text-slate-500">{setup.aiConfigured ? "AI uses the review text to personalize replies." : "Set the server’s reply AI API key and model to enable this mode."}</p>
+            <label htmlFor="reply-mode" className={LABEL}>How replies are written</label>
+            <select id="reply-mode" value={draft.mode} className={FIELD} onChange={(e) => update({ mode: e.target.value as ReplyMode })}>
+              <option value="template">Same reply for each star rating (templates below)</option>
+              <option value="ai">AI writes a reply to each review</option>
+            </select>
+            {aiBlocked && <p className="mt-1 text-xs font-medium text-amber-800">AI isn’t set up on the server (REPLY_AI_API_KEY and REPLY_AI_MODEL in Vercel). Use templates for now.</p>}
           </div>
-        )}
-
-        <div>
-          <p className={LABEL}>{draft.mode === "ai" ? "Fallback templates by rating" : "Reply templates by rating"}</p>
-          {draft.mode === "ai" && <p className="mb-2 text-xs text-slate-500">The matching template is used if AI is unavailable or can’t write a suitable public reply.</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {REPLY_RATINGS.map((rating) => (
-              <div key={rating}>
-                <label htmlFor={`reply-template-${rating}`} className={LABEL}>{rating} {rating === 1 ? "star" : "stars"}</label>
-                <textarea
-                  id={`reply-template-${rating}`}
-                  rows={3}
-                  className={FIELD}
-                  required
-                  value={draft.templates[rating]}
-                  maxLength={REPLY_TEMPLATE_LENGTH}
-                  onChange={(e) => update({ templates: { ...draft.templates, [rating]: e.target.value } })}
-                />
-              </div>
-            ))}
+          {draft.mode === "ai" && (
+            <div>
+              <label htmlFor="reply-tone" className={LABEL}>Instructions for the AI (optional)</label>
+              <textarea id="reply-tone" rows={2} className={FIELD} maxLength={300} value={draft.tone} onChange={(e) => update({ tone: e.target.value })} placeholder="Example: friendly, short, no emojis, sign off as Team Sharma Sweets." />
+            </div>
+          )}
+          <div>
+            <p className={LABEL}>{draft.mode === "ai" ? "Backup replies (used if the AI can’t write a safe one)" : "Reply for each star rating"}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {REPLY_RATINGS.map((rating) => (
+                <div key={rating}>
+                  <label htmlFor={`reply-template-${rating}`} className="mb-1 block text-xs font-semibold text-slate-600">{"★".repeat(rating)} {rating} {rating === 1 ? "star" : "stars"}</label>
+                  <textarea id={`reply-template-${rating}`} rows={3} className={FIELD} required value={draft.templates[rating]} maxLength={REPLY_TEMPLATE_LENGTH}
+                    onChange={(e) => update({ templates: { ...draft.templates, [rating]: e.target.value } })} />
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        </Step>
 
-        <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">
+        <Step n={4} title="Get the client’s OK and turn on" done={saved.enabled && !dirty} locked={!connected || !located} lockedText="Available once a location is chosen.">
+          {!setup.paidUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">No payment covers today. You can turn this on now, but replies start only after you record a payment.</p>}
+          {saved.needsRatingApproval && <p className="text-xs font-medium text-amber-800">The earlier rule covered only 5-star reviews. Get the client’s OK for all ratings and turn it on again.</p>}
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <input type="checkbox" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} className="accent-accent" />
-            Enable auto-replies
+            <input type="checkbox" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} className="size-4 accent-accent" />
+            Auto-reply to new Google reviews (all star ratings)
           </label>
-          <p className="text-xs text-slate-600">This rule applies to new, unanswered reviews at every star rating once enabled.</p>
-          {saved.needsRatingApproval && <p className="text-xs font-medium text-amber-800">The previous rule covered 5-star reviews. Get approval for all ratings and enable the updated rule.</p>}
           {needsApproval && <label className="flex items-start gap-2 text-sm text-slate-700">
-            <input type="checkbox" required checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1 accent-accent" />
+            <input type="checkbox" required checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1 size-4 accent-accent" />
             {draft.mode === "ai"
-              ? "The client explicitly approved auto-replies for all ratings, these fallback templates, and sending review text to the AI provider."
-              : "The client explicitly approved auto-replies for all ratings and these templates."}
+              ? "The client agreed to automatic replies on all ratings, these backup replies, and their review text being sent to the AI service."
+              : "The client agreed to automatic replies on all ratings with the replies above."}
           </label>}
-        </div>
+          <p className="text-xs text-slate-500">Press <b>Save reply settings</b> at the bottom to apply.</p>
+        </Step>
       </fieldset>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" className={`${PLAIN} ring-1 ring-slate-200`} disabled={!saved.enabled || dirty || busy} onClick={checkNow}>Check now</button>
-        <a className={PLAIN} href="https://business.google.com/locations" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open in Google</a>
+        <button type="button" className={OUTLINE} disabled={!saved.enabled || !setup.paidUp || dirty || busy} onClick={checkNow}>Check for new reviews now</button>
+        <a className={PLAIN} href="https://business.google.com/reviews" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open Google reviews</a>
       </div>
-      {saved.lastCheckAt && <p className="mt-2 text-xs text-slate-500">Last check {new Date(saved.lastCheckAt).toLocaleString()} · {saved.lastPosted} posted</p>}
+      {saved.lastCheckAt && <p className="mt-2 text-xs text-slate-500">Last check {new Date(saved.lastCheckAt).toLocaleString("en-IN")} · {saved.lastPosted} {saved.lastPosted === 1 ? "reply" : "replies"} posted</p>}
       {note && <p role="status" className="mt-2 text-sm font-medium text-emerald-800">{note}</p>}
       <Problem message={error || loadError || saved.lastError || undefined} />
     </Dialog>
