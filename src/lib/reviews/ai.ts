@@ -73,6 +73,13 @@ export function providers(): Provider[] {
 
 export const providerNames = () => providers().map((p) => p.name);
 
+export function replyProvider(): Provider | undefined {
+  const { REPLY_AI_API_KEY: key, REPLY_AI_MODEL: model, REPLY_AI_BASE_URL: base } = process.env;
+  if (!key || !model) return undefined;
+  const url = base || "https://generativelanguage.googleapis.com/v1beta/openai";
+  return { name: "Review replies", key, url: `${url.replace(/\/$/, "")}/chat/completions`, models: [model] };
+}
+
 /** Models that answered "not found" are remembered for this server instance and skipped. */
 const missing = new Set<string>();
 /** Models that were busy or out of quota, skipped until the time stored here. */
@@ -94,8 +101,9 @@ export async function askJson<T>(
   system: string,
   user: string,
   accept: (v: unknown) => T | null,
+  reply?: { provider: Provider; signal: AbortSignal },
 ): Promise<{ value: T; provider: string } | null> {
-  for (const p of providers()) {
+  for (const p of reply ? [reply.provider] : providers()) {
     const models = typeof p.models === "function" ? await p.models() : p.models;
     for (const model of models) {
       const id = `${p.name}:${model}`;
@@ -105,7 +113,7 @@ export async function askJson<T>(
           model,
           temperature: 0.8,
           // Room for ten detailed drafts plus a little thinking; caps a runaway reply.
-          max_tokens: 4000,
+          max_tokens: reply ? 800 : 4000,
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
@@ -125,7 +133,7 @@ export async function askJson<T>(
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.key}` },
             body: JSON.stringify(body),
-            signal: AbortSignal.timeout(15_000),
+            signal: reply ? AbortSignal.any([reply.signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(15_000),
           });
         let res = await call(payload);
         if (res.status === 400 && "reasoning_effort" in payload) {
@@ -139,7 +147,7 @@ export async function askJson<T>(
         }
         if (!res.ok) {
           const body = (await res.text()).slice(0, 300);
-          console.error(`[ai] ${id} HTTP ${res.status}: ${body}`);
+          console.error(`[ai] ${id} HTTP ${res.status}${reply ? "" : `: ${body}`}`);
           if (res.status === 404 || /model_not_found|does not exist|not found/i.test(body)) {
             missing.add(id);
             continue; // try the next model
@@ -162,7 +170,8 @@ export async function askJson<T>(
         if (value) return { value, provider: p.name };
         console.error(`[ai] ${id} returned unusable output`);
       } catch (e) {
-        console.error(`[ai] ${id} failed:`, e instanceof Error ? e.message : e);
+        if (reply) console.error(`[ai] ${id} failed`);
+        else console.error(`[ai] ${id} failed:`, e instanceof Error ? e.message : e);
       }
     }
   }

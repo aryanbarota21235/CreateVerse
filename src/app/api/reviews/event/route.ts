@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { getBusinessBySlug, logEvent } from "@/lib/reviews/store";
 import { markUsed } from "@/lib/reviews/generate";
+import { hasReviewQr } from "@/lib/reviews/types";
 
 export const maxDuration = 60;
 
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
     };
     if (typeof slug !== "string") return NextResponse.json({ ok: false }, { status: 400 });
     const business = await getBusinessBySlug(slug);
-    if (!business) return NextResponse.json({ ok: false }, { status: 404 });
+    if (!business || !hasReviewQr(business)) return NextResponse.json({ ok: false }, { status: 404 });
     const r = Number(rating);
     const validRating = Number.isInteger(r) && r >= 1 && r <= 5 ? r : null;
     const kind = type === "rated" ? "rated" : "copied";

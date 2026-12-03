@@ -97,6 +97,7 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
       )}
       {converting && (
         <BusinessDialog
+          qrSignup
           title={`Make ${converting.businessName} a client`}
           initial={formFrom({
             name: converting.businessName,

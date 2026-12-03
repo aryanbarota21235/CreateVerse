@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Minus, Plus, Star } from "lucide-react";
 import Demo from "./demo";
 import PlanCards from "./plan-cards";
@@ -134,6 +135,19 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
       </section>
 
       {/* Pricing */}
+      <section id="review-replies" className="border-t border-[#102A43]/10 py-12 sm:py-16">
+        <div className="container-site">
+          <h2 className={`${DISPLAY} text-3xl font-bold tracking-tight`}>Google review replies</h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+            Connect your Google Business Profile to let CreateVerse check new reviews for your selected location. With your approval, CreateVerse can post public replies using a template for each rating or draft personalized replies with AI. You can disconnect Google when you want to stop the service.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+            <Link className="underline underline-offset-4" href="/services/google-review-qr/privacy">Privacy policy</Link>
+            <Link className="underline underline-offset-4" href="/services/google-review-qr/terms">Service terms</Link>
+          </div>
+        </div>
+      </section>
+
       <section id="plans" className="bg-[#EAF2F8] py-16 sm:py-20">
         <div className="container-site">
           <div className="max-w-2xl">

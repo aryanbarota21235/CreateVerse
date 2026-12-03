@@ -11,6 +11,9 @@ create index if not exists cv_records_collection_created_idx on cv_records (coll
 create index if not exists cv_records_slug_idx on cv_records ((data->>'slug')) where collection = 'businesses';
 create index if not exists cv_records_business_idx on cv_records ((data->>'businessId'));
 
+create unique index if not exists cv_reply_location_unique on cv_records ((data->>'locationId'))
+  where collection = 'google-reply-settings' and coalesce(data->>'locationId', '') <> '';
+
 -- The site reads and writes only from the server with the service-role key.
 -- Row level security with no policies blocks the public anon key entirely.
 alter table cv_records enable row level security;

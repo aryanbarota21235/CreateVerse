@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { FIELD, LABEL } from "@/lib/reviews/look";
-import { MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, inr, slugify, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
+import { CLIENT_OFFERINGS, CLIENT_OFFERING_LABELS, MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, inr, slugify, type ClientOffering, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 
 export type BusinessForm = {
   name: string;
+  offering: ClientOffering;
   slug: string;
   category: string;
   city: string;
@@ -27,6 +28,7 @@ const testUrl = (f: { placeId: string; reviewUrl: string }) => googleReviewUrl(f
 
 export const formFrom = (b: Partial<ReviewBusiness>): BusinessForm => ({
   name: b.name ?? "",
+  offering: b.offering ?? "qr",
   slug: b.slug ?? slugify(b.name ?? ""),
   category: b.category ?? "",
   city: b.city ?? "Karnal",
@@ -54,6 +56,7 @@ export default function BusinessDialog({
   slugLocked,
   note,
   initialLink,
+  qrSignup = false,
   onClose,
 }: {
   title: string;
@@ -67,11 +70,13 @@ export default function BusinessDialog({
   note?: React.ReactNode;
   /** A Google link from a sign-up form, read automatically when the dialog opens */
   initialLink?: string;
+  qrSignup?: boolean;
   onClose: () => void;
 }) {
   const [f, setF] = useState(initial);
   const [slugTouched, setSlugTouched] = useState(Boolean(slugLocked));
   const { run, busy, error } = useAction();
+  const qrEnabled = hasReviewQr(f);
 
   const [glink, setGlink] = useState(
     initialLink || initial.reviewUrl || (initial.placeId ? `https://search.google.com/local/writereview?placeid=${initial.placeId}` : ""),
@@ -141,7 +146,7 @@ export default function BusinessDialog({
     setOtherLang("");
   }
 
-  const set = (k: Exclude<keyof BusinessForm, "languages">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const set = (k: Exclude<keyof BusinessForm, "languages" | "offering">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const v = e.target.value;
     setF((p) => ({ ...p, [k]: v, ...(k === "name" && !slugTouched ? { slug: slugify(v) } : {}) }));
   };
@@ -151,11 +156,11 @@ export default function BusinessDialog({
     // A link pasted or changed just before pressing Save is read first, so the new listing is
     // what gets saved (not the old Place ID still in the form).
     let link: Found | null = null;
-    if (glink.trim() && glink.trim() !== checkedLink) {
+    if (qrEnabled && glink.trim() && glink.trim() !== checkedLink) {
       link = await checkLink(glink);
       if (!link) return;
     }
-    if (await run(url, method, { ...f, ...(link ?? {}) })) onClose();
+    if (await run(url, method, { ...f, ...(link ?? {}), ...(!qrEnabled && method === "POST" ? { slug: "" } : {}) })) onClose();
   }
 
   const hint = "mt-1 text-xs text-slate-500";
@@ -170,13 +175,19 @@ export default function BusinessDialog({
           <label className={LABEL} htmlFor="b-name">Business name</label>
           <input id="b-name" required autoFocus value={f.name} onChange={set("name")} className={FIELD} placeholder="Sharma Sweets" />
         </div>
+        {!qrSignup && <div>
+          <label className={LABEL} htmlFor="b-offering">CreateVerse services</label>
+          <select id="b-offering" value={f.offering} onChange={(e) => setF((previous) => ({ ...previous, offering: e.target.value as ClientOffering }))} className={FIELD}>
+            {CLIENT_OFFERINGS.map((offering) => <option key={offering} value={offering}>{CLIENT_OFFERING_LABELS[offering]}</option>)}
+          </select>
+        </div>}
         <div>
           <label className={LABEL} htmlFor="b-cat">Category</label>
           <select id="b-cat" value={f.category} onChange={set("category")} className={FIELD}>
             {[...new Set([...(f.category ? [f.category] : []), ...categories])].map((c) => <option key={c}>{c}</option>)}
           </select>
         </div>
-        <div>
+        {qrEnabled && <div>
           <label className={LABEL} htmlFor="b-slug">QR link</label>
           <div className="flex min-h-10 items-center rounded-lg border border-slate-300 bg-white text-[14px] focus-within:border-accent focus-within:ring-2 focus-within:ring-sky-100">
             <span className="pl-3 text-slate-400">/r/</span>
@@ -191,7 +202,7 @@ export default function BusinessDialog({
             />
           </div>
           {slugLocked && f.slug !== slugLocked && <p className="mt-1 text-xs font-medium text-amber-700">Printed QR codes keep working: the old link forwards to the new one.</p>}
-        </div>
+        </div>}
 
         <div className={group}>
           <p className={groupTitle}>Contact</p>
@@ -219,14 +230,14 @@ export default function BusinessDialog({
               <option key={p.id} value={p.id}>{p.name} · {inr(p.priceInr)} / {p.months} mo</option>
             ))}
           </select>
-          <p className={hint}>The QR goes live once you record a payment.</p>
+          {qrEnabled && <p className={hint}>The QR goes live once you record a payment.</p>}
         </div>
         <div>
           <label className={LABEL} htmlFor="b-city">City</label>
           <input id="b-city" value={f.city} onChange={set("city")} className={FIELD} />
         </div>
         <div className="sm:col-span-2">
-          <span className={LABEL}>Review languages</span>
+          <span className={LABEL}>{qrEnabled ? "Review languages" : "Default AI reply language"}</span>
           <div className="flex flex-wrap gap-1.5">
             {[...new Set([...f.languages, ...REVIEW_LANGUAGES])].map((l) => {
               const on = f.languages.includes(l);
@@ -261,9 +272,12 @@ export default function BusinessDialog({
             </button>
           </div>
           <p className={hint}>
-            Customers choose from these on the review page. The first one you pick is the main language. Up to {MAX_LANGUAGES}. If the AI is unavailable, English, Hindi, Hinglish and Punjabi still work; others show in English.
+            {qrEnabled
+              ? `Customers choose from these on the review page. The first one you pick is the main language. Up to ${MAX_LANGUAGES}.`
+              : "AI uses the main language for star-only reviews."}
           </p>
         </div>
+        {qrEnabled && <>
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor="b-tag">Line under the name (poster and review page)</label>
           <input id="b-tag" value={f.tagline} onChange={set("tagline")} className={FIELD} placeholder="Optional. Leave empty to show nothing" maxLength={60} />
@@ -315,6 +329,7 @@ export default function BusinessDialog({
             </p>
           )}
         </div>
+        </>}
       </div>
       <Problem message={error} />
     </Dialog>

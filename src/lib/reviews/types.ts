@@ -48,6 +48,14 @@ export type ReviewLanguage = (typeof TEMPLATE_LANGUAGES)[number];
 
 export const MAX_LANGUAGES = 6;
 
+export const CLIENT_OFFERINGS = ["qr", "replies", "both"] as const;
+export type ClientOffering = (typeof CLIENT_OFFERINGS)[number];
+export const CLIENT_OFFERING_LABELS: Record<ClientOffering, string> = {
+  qr: "Review QR only",
+  replies: "Google replies only",
+  both: "Review QR and replies",
+};
+
 export interface ReviewBusiness {
   id: string;
   slug: string;
@@ -71,6 +79,9 @@ export interface ReviewBusiness {
   placeId: string;
   /** Optional override, e.g. a g.page/r/... short link from Google Business Profile */
   reviewUrl: string;
+  /** Older clients were enrolled in the Review QR service. */
+  offering?: ClientOffering;
+  replyEnrollmentId?: string;
   active: boolean;
   // --- client & subscription ---
   contactName: string;
@@ -87,6 +98,9 @@ export interface ReviewBusiness {
 }
 
 export type ReviewBusinessInput = Omit<ReviewBusiness, "id" | "createdAt">;
+
+export const hasReviewQr = (b: Pick<ReviewBusiness, "offering">) => b.offering !== "replies";
+export const hasReviewReplies = (b: Pick<ReviewBusiness, "offering">) => b.offering === "replies" || b.offering === "both";
 
 export interface ReviewEvent {
   id: string;

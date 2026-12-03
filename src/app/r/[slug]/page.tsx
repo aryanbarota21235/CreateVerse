@@ -3,7 +3,7 @@ import Image from "next/image";
 import { notFound, permanentRedirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin-auth";
 import { getBusinessByOldSlug, getBusinessBySlug } from "@/lib/reviews/store";
-import { googleReviewUrl, isLive } from "@/lib/reviews/types";
+import { googleReviewUrl, hasReviewQr, isLive } from "@/lib/reviews/types";
 import { CARD, ROOT } from "@/lib/reviews/look";
 import { savedPools, servicesFor } from "@/lib/reviews/generate";
 import ReviewFlow from "./review-flow";
@@ -27,9 +27,10 @@ export default async function ReviewPage({ params }: Props) {
   if (!b) {
     // A QR printed before the link name was changed: send it to the current page.
     const moved = await getBusinessByOldSlug(slug);
-    if (moved) permanentRedirect(`/r/${moved.slug}`);
+    if (moved && hasReviewQr(moved)) permanentRedirect(`/r/${moved.slug}`);
     notFound();
   }
+  if (!hasReviewQr(b)) notFound();
 
   const live = isLive(b);
   // The CreateVerse team can open any client's page (to test before payment).

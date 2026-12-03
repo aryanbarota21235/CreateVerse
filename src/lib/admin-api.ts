@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/admin-auth";
 import {
   ENQUIRY_STATUSES,
+  CLIENT_OFFERINGS,
   PAYMENT_METHODS,
   MAX_LANGUAGES,
   SIGNUP_STATUSES,
@@ -63,6 +65,7 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
   }
   if (has("slug")) {
     v.slug = slugify(str(b.slug) || v.name || "");
+    if (!partial && b.offering === "replies" && !str(b.slug)) v.slug = `client-${randomUUID()}`;
     if (!v.slug) throw new BadInput("QR link is required.");
   }
   if (has("category")) v.category = str(b.category, 60) || "Other";
@@ -81,6 +84,10 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
     v.reviewUrl = str(b.reviewUrl, 500);
     if (v.reviewUrl && !/^https:\/\//.test(v.reviewUrl)) throw new BadInput("Review link must start with https://");
   }
+  if (has("offering")) {
+    v.offering = oneOf(b.offering, CLIENT_OFFERINGS, "qr");
+    if (b.offering !== undefined && b.offering !== v.offering) throw new BadInput("Pick a client service.");
+  }
   if (has("contactName")) v.contactName = str(b.contactName, 100);
   if (has("phone")) v.phone = str(b.phone, 30);
   if (has("email")) v.email = str(b.email, 120);
@@ -92,7 +99,9 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
   if ("active" in b) v.active = Boolean(b.active);
   else if (!partial) v.active = true;
   if ("signupId" in b) v.signupId = str(b.signupId, 60);
-  if (!partial && !v.placeId && !v.reviewUrl) throw new BadInput("Add the Google Place ID or the Google review link.");
+  if (!partial && v.offering !== "replies" && !v.placeId && !v.reviewUrl) {
+    throw new BadInput("Add the Google Place ID or the Google review link for the QR.");
+  }
   return v;
 }
 

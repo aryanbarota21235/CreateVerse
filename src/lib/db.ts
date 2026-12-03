@@ -11,7 +11,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * in .data/db.json instead. Vercel's filesystem is read-only, so there the keys are required.
  */
 
-export type Collection = "businesses" | "events" | "plans" | "signups" | "payments" | "enquiries" | "suggestions" | "daily" | "categories" | "library" | "meta";
+export type Collection = "businesses" | "events" | "plans" | "signups" | "payments" | "enquiries" | "suggestions" | "daily" | "categories" | "library" | "meta" | "google-reply-settings" | "google-reply-connections";
 
 export interface Doc {
   id: string;
@@ -48,7 +48,13 @@ async function writeLocal(data: Local) {
     throw new Error("Storage is not set up: add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel, then redeploy.");
   }
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(data, null, 2));
+  const pending = `${FILE}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(pending, JSON.stringify(data, null, 2));
+    await fs.rename(pending, FILE);
+  } finally {
+    await fs.rm(pending, { force: true });
+  }
 }
 
 // Local mode keeps one JSON file, so every read-modify-write runs one at a time.
@@ -122,13 +128,13 @@ export async function update<T extends Doc>(
   id: string,
   patch: Partial<Omit<T, "id" | "createdAt">>,
 ): Promise<T | null> {
-  const current = await get<T>(collection, id);
-  if (!current) return null;
-  const { id: _i, createdAt: _c, ...rest } = { ...current, ...patch } as T & Record<string, unknown>;
-  void _i;
-  void _c;
   const s = supabase();
   if (s) {
+    const current = await get<T>(collection, id);
+    if (!current) return null;
+    const { id: _i, createdAt: _c, ...rest } = { ...current, ...patch } as T & Record<string, unknown>;
+    void _i;
+    void _c;
     const { data, error } = await s
       .from("cv_records")
       .update({ data: rest })
@@ -141,24 +147,63 @@ export async function update<T extends Doc>(
   }
   return locked(async () => {
     const local = await readLocal();
-    const next = { ...rest, id, createdAt: current.createdAt } as unknown as T;
+    const current = (local[collection] ?? []).find((d) => d.id === id);
+    if (!current) return null;
+    const next = { ...current, ...patch, id, createdAt: current.createdAt } as unknown as T;
     local[collection] = (local[collection] ?? []).map((d) => (d.id === id ? (next as unknown as Record<string, unknown>) : d));
     await writeLocal(local);
     return next;
   });
 }
 
-export async function remove(collection: Collection, id: string): Promise<void> {
+export async function remove(collection: Collection, id: string, match?: { field: string; value: string }): Promise<void> {
   const s = supabase();
   if (s) {
-    const { error } = await s.from("cv_records").delete().eq("collection", collection).eq("id", id);
+    let query = s.from("cv_records").delete().eq("collection", collection).eq("id", id);
+    if (match) query = query.eq(`data->>${match.field}`, match.value);
+    const { error } = await query;
     if (error) throw new Error(error.message);
     return;
   }
   await locked(async () => {
     const local = await readLocal();
-    local[collection] = (local[collection] ?? []).filter((d) => d.id !== id);
+    local[collection] = (local[collection] ?? []).filter((d) => d.id !== id || (match && d[match.field] !== match.value));
     await writeLocal(local);
+  });
+}
+
+/** A single atomic write for reply configuration and worker leases. */
+export async function saveGoogleReplySettings<T extends Doc & { version: string; locationId?: string }>(
+  id: string,
+  data: Omit<T, "id" | "createdAt">,
+  expectedVersion?: string,
+  collection: "google-reply-settings" | "google-reply-connections" = "google-reply-settings",
+): Promise<"saved" | "changed" | "location-taken"> {
+  const s = supabase();
+  if (s) {
+    const table = s.from("cv_records");
+    const query = expectedVersion === undefined
+      ? table.insert({ collection, id, data })
+      : table.update({ data }).eq("collection", collection).eq("id", id).eq("data->>version", expectedVersion);
+    const { data: row, error } = await query.select("id").maybeSingle();
+    if (error?.code === "23505") {
+      return error.message.includes("cv_reply_location_unique") ? "location-taken" : "changed";
+    }
+    if (error) throw new Error("Could not save Google reply settings.");
+    return row ? "saved" : "changed";
+  }
+  return locked(async () => {
+    const local = await readLocal();
+    const rows = local[collection] ?? [];
+    const current = rows.find((row) => row.id === id);
+    if (current?.version !== expectedVersion) return "changed";
+    if (data.locationId && rows.some((row) => row.id !== id && row.locationId === data.locationId)) return "location-taken";
+    local[collection] = [
+      ...rows.filter((row) => row.id !== id),
+      { ...data, id, createdAt: current?.createdAt ?? new Date().toISOString() },
+    ];
+    await writeLocal(local);
+    return "saved";
   });
 }
 

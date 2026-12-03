@@ -1,6 +1,7 @@
 import { adminRoute, BadInput, body } from "@/lib/admin-api";
 import { getBusiness } from "@/lib/reviews/store";
 import { listPools, regenerateAll, setPool, warmPools } from "@/lib/reviews/generate";
+import { hasReviewQr } from "@/lib/reviews/types";
 
 export const maxDuration = 60;
 
@@ -9,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 async function client(params: Ctx["params"]) {
   const { id } = await params;
   const b = await getBusiness(id);
-  if (!b) throw new BadInput("Client not found.");
+  if (!b || !hasReviewQr(b)) throw new BadInput("Review QR is unavailable for this client.");
   return b;
 }
 

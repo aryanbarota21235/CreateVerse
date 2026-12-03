@@ -1,0 +1,130 @@
+import type { GoogleProfile } from "./replies-types";
+
+const ACCOUNT_API = "https://mybusinessaccountmanagement.googleapis.com/v1";
+const LOCATION_API = "https://mybusinessbusinessinformation.googleapis.com/v1";
+const REVIEW_API = "https://mybusiness.googleapis.com/v4";
+
+const googleCredentials = () => ({
+  client_id: process.env.GBP_CLIENT_ID,
+  client_secret: process.env.GBP_CLIENT_SECRET,
+});
+
+export const googleOAuthConfigured = () => Object.values(googleCredentials()).every(Boolean);
+export const agencyGoogleConfigured = () => googleOAuthConfigured() && Boolean(process.env.GBP_REFRESH_TOKEN);
+export const validGoogleId = (id: string) => /^\d{1,30}$/.test(id);
+
+async function exchangeGoogleToken(grant: Record<string, string>) {
+  const { client_id, client_secret } = googleCredentials();
+  if (!(client_id && client_secret)) {
+    throw new Error("Set up the Google Business Profile OAuth credentials first.");
+  }
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    body: new URLSearchParams({ client_id, client_secret, ...grant }),
+    signal: AbortSignal.timeout(8_000),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`Google authorization failed (${response.status}). Reconnect the client's Google account or check the OAuth credentials.`);
+  return response.json() as Promise<{ access_token?: string; refresh_token?: string; scope?: string }>;
+}
+
+export async function googleAccessToken(refreshToken?: string) {
+  if (!refreshToken) throw new Error("Connect the client's Google account first.");
+  const { access_token: accessToken } = await exchangeGoogleToken({ grant_type: "refresh_token", refresh_token: refreshToken });
+  if (!accessToken) throw new Error("Google did not return an access token.");
+  return accessToken;
+}
+
+export function exchangeGoogleCode(code: string, verifier: string, redirectUri: string) {
+  return exchangeGoogleToken({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirectUri });
+}
+
+async function googleRequest<T>(accessToken: string, url: string, signal: AbortSignal, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new GoogleRequestError(response.status);
+  return response.json() as Promise<T>;
+}
+
+export class GoogleRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Google Business Profile returned HTTP ${status}.`);
+  }
+}
+
+export type ProfileId = Pick<GoogleProfile, "accountId" | "locationId">;
+
+export async function listGoogleProfiles(accessToken: string): Promise<GoogleProfile[]> {
+  const signal = AbortSignal.timeout(38_000);
+  const accounts = new Set<string>();
+  const pending = [""];
+  for (const parent of pending) {
+    let pageToken = "";
+    do {
+      const params = new URLSearchParams({ pageSize: "20", ...(parent ? { parentAccount: parent } : {}), ...(pageToken ? { pageToken } : {}) });
+      const page = await googleRequest<{ accounts?: { name: string; type: string }[]; nextPageToken?: string }>(accessToken, `${ACCOUNT_API}/accounts?${params}`, signal);
+      for (const account of page.accounts ?? []) {
+        const id = account.name.split("/")[1];
+        if (!validGoogleId(id) || accounts.has(id)) continue;
+        accounts.add(id);
+        if (["ORGANIZATION", "USER_GROUP"].includes(account.type)) pending.push(account.name);
+      }
+      pageToken = page.nextPageToken ?? "";
+    } while (pageToken);
+  }
+
+  type GoogleLocation = { name: string; title: string; storefrontAddress?: { addressLines?: string[]; locality?: string } };
+  const profiles: GoogleProfile[] = [];
+  for (const accountId of accounts) {
+    let pageToken = "";
+    do {
+      const params = new URLSearchParams({ readMask: "name,title,storefrontAddress", pageSize: "100", ...(pageToken ? { pageToken } : {}) });
+      const page = await googleRequest<{ locations?: GoogleLocation[]; nextPageToken?: string }>(accessToken, `${LOCATION_API}/accounts/${accountId}/locations?${params}`, signal);
+      for (const location of page.locations ?? []) {
+        const locationId = location.name.split("/")[1];
+        if (!validGoogleId(locationId)) continue;
+        const address = [...(location.storefrontAddress?.addressLines ?? []), location.storefrontAddress?.locality].filter(Boolean).join(", ");
+        profiles.push({ accountId, locationId, title: location.title, address });
+      }
+      pageToken = page.nextPageToken ?? "";
+    } while (pageToken);
+  }
+  return profiles.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+export interface GoogleReview {
+  reviewId: string;
+  starRating: string;
+  comment?: string;
+  createTime: string;
+  updateTime: string;
+  reviewReply?: { updateTime: string };
+}
+
+const REVIEW_FIELDS = "reviewId,starRating,createTime,updateTime,reviewReply(updateTime)";
+
+function reviewsUrl({ accountId, locationId }: ProfileId) {
+  if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  return `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/reviews`;
+}
+
+export function listGoogleReviews(accessToken: string, profile: ProfileId, signal: AbortSignal, pageToken = "", pageSize = 50) {
+  const params = new URLSearchParams({ pageSize: String(pageSize), fields: `nextPageToken,reviews(${REVIEW_FIELDS})`, ...(pageToken ? { pageToken } : {}) });
+  return googleRequest<{ reviews?: GoogleReview[]; nextPageToken?: string }>(accessToken, `${reviewsUrl(profile)}?${params}`, signal);
+}
+
+export function getGoogleReview(accessToken: string, profile: ProfileId, reviewId: string, signal: AbortSignal, includeComment = false) {
+  const params = new URLSearchParams({ fields: includeComment ? `${REVIEW_FIELDS},comment` : REVIEW_FIELDS });
+  return googleRequest<GoogleReview>(accessToken, `${reviewsUrl(profile)}/${encodeURIComponent(reviewId)}?${params}`, signal);
+}
+
+export function publishGoogleReply(accessToken: string, profile: ProfileId, reviewId: string, comment: string, signal: AbortSignal) {
+  return googleRequest<unknown>(accessToken, `${reviewsUrl(profile)}/${encodeURIComponent(reviewId)}/reply`, signal, {
+    method: "PUT",
+    body: JSON.stringify({ comment }),
+  });
+}

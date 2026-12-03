@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Check, ChevronRight, Copy, Download, ExternalLink, FileImage, IndianRupee, Pause, Pencil, Play, Plus, QrCode, Send, RefreshCw, Star, Store, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Copy, Download, ExternalLink, FileImage, IndianRupee, MessageSquareReply, Pause, Pencil, Play, Plus, QrCode, Send, RefreshCw, Star, Store, Trash2 } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import {
+  CLIENT_OFFERING_LABELS,
   PAYMENT_METHODS,
+  hasReviewQr,
+  hasReviewReplies,
   inr,
   subscriptionOf,
   todayIST,
@@ -17,6 +20,7 @@ import {
 } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Empty, PageHead, Panel, Pill, Problem, Status, TABLE, TD, TH, TR, Tile, fmtDate, useAction, type Tone } from "../ui";
 import BusinessDialog, { formFrom } from "./business-dialog";
+import RepliesDialog from "./replies-dialog";
 import { downloadPoster, downloadQr } from "./downloads";
 
 const NO_STATS: ReviewStats = { scans: 0, copied: 0, byRating: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
@@ -39,6 +43,7 @@ function useQr(link: string, width: number) {
 
 export default function ClientsView({
   businesses,
+  replyStatuses,
   stats,
   plans,
   aiProviders,
@@ -46,6 +51,7 @@ export default function ClientsView({
   storage,
 }: {
   businesses: ReviewBusiness[];
+  replyStatuses: Record<string, string>;
   stats: Record<string, ReviewStats>;
   plans: Plan[];
   aiProviders: string[];
@@ -59,14 +65,14 @@ export default function ClientsView({
 
   const rated = Object.values(stats).reduce((n, s) => n + s.scans, 0);
   const sent = Object.values(stats).reduce((n, s) => n + s.copied, 0);
-  const live = businesses.filter((b) => ["Active", "Expiring"].includes(subscriptionOf(b, today))).length;
+  const live = businesses.filter((b) => hasReviewQr(b) && ["Active", "Expiring"].includes(subscriptionOf(b, today))).length;
   const open = businesses.find((b) => b.id === openId);
 
   return (
     <>
       <PageHead
         title="Clients"
-        sub="Businesses using the review QR. Click a client to download their QR, record a payment or change details."
+        sub="Manage client services, payments, QR codes and Google replies."
         actions={
           <button onClick={() => setAdding(true)} className={PRIMARY}>
             <Plus size={16} /> Add client
@@ -98,6 +104,7 @@ export default function ClientsView({
               <thead>
                 <tr>
                   <th className={TH}>Client</th>
+                  <th className={TH}>Services</th>
                   <th className={TH}>Plan</th>
                   <th className={TH}>Status</th>
                   <th className={`${TH} text-right`}>Rated</th>
@@ -119,13 +126,17 @@ export default function ClientsView({
                           {b.city ? `, ${b.city}` : ""}
                         </div>
                       </td>
+                      <td className={`${TD} whitespace-nowrap`}>
+                        {CLIENT_OFFERING_LABELS[b.offering ?? "qr"]}
+                        {replyStatuses[b.id] && <div className="text-xs text-slate-500">Auto-replies · {replyStatuses[b.id]}</div>}
+                      </td>
                       <td className={`${TD} whitespace-nowrap`}>{plan ? plan.name : <span className="text-slate-400">No plan</span>}</td>
                       <td className={TD}>
-                        <Status tone={SUB_TONE[sub]}>{SUB_WORD[sub]}</Status>
+                        <Status tone={SUB_TONE[sub]}>{hasReviewQr(b) || sub !== "Active" ? SUB_WORD[sub] : "Paid"}</Status>
                         {b.paidUntil && <div className="mt-0.5 whitespace-nowrap text-xs text-slate-500">until {fmtDate(b.paidUntil)}</div>}
                       </td>
-                      <td className={`${TD} text-right font-semibold text-slate-900`}>{s.scans}</td>
-                      <td className={`${TD} text-right font-semibold text-slate-900`}>{s.copied}</td>
+                      <td className={`${TD} text-right font-semibold text-slate-900`}>{hasReviewQr(b) ? s.scans : "—"}</td>
+                      <td className={`${TD} text-right font-semibold text-slate-900`}>{hasReviewQr(b) ? s.copied : "—"}</td>
                       <td className={`${TD} text-right`}>
                         <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-accent-dim">
                           Open <ChevronRight size={14} />
@@ -159,6 +170,7 @@ export default function ClientsView({
         <ClientPanel
           b={open}
           stats={stats[open.id] ?? NO_STATS}
+          replyStatus={replyStatuses[open.id]}
           plans={plans}
           source={sources[open.id]}
           origin={origin}
@@ -173,6 +185,7 @@ export default function ClientsView({
 function ClientPanel({
   b,
   stats: s,
+  replyStatus,
   plans,
   source,
   origin,
@@ -180,16 +193,18 @@ function ClientPanel({
 }: {
   b: ReviewBusiness;
   stats: ReviewStats;
+  replyStatus?: string;
   plans: Plan[];
   source?: string[];
   origin: string;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<"main" | "edit" | "pay" | "reviews">("main");
+  const [view, setView] = useState<"main" | "edit" | "pay" | "reviews" | "replies">("main");
   const [copied, setCopied] = useState(false);
   const [prepNote, setPrepNote] = useState("");
   const act = useAction();
-  const link = `${origin}/r/${b.slug}`;
+  const qrEnabled = hasReviewQr(b);
+  const link = qrEnabled ? `${origin}/r/${b.slug}` : "";
   const qr = useQr(link, 320);
   const sub = subscriptionOf(b);
   const plan = plans.find((p) => p.id === b.planId);
@@ -211,6 +226,7 @@ function ClientPanel({
   }
   if (view === "pay") return <PaymentDialog b={b} plans={plans} onClose={() => setView("main")} />;
   if (view === "reviews") return <SuggestionsDialog b={b} onClose={() => setView("main")} />;
+  if (view === "replies") return <RepliesDialog business={b} onClose={() => setView("main")} />;
 
   async function copy() {
     await navigator.clipboard.writeText(link);
@@ -226,7 +242,7 @@ function ClientPanel({
     await act.run(`/api/admin/businesses/${b.id}`, "PATCH", { active: !b.active });
   }
   async function remove() {
-    if (confirm(`Delete ${b.name}? Its QR code stops working. Payments stay on record.`) && (await act.run(`/api/admin/businesses/${b.id}`, "DELETE"))) onClose();
+    if (confirm(`Delete ${b.name}? Its services stop. Payments stay on record.`) && (await act.run(`/api/admin/businesses/${b.id}`, "DELETE"))) onClose();
   }
 
   const section = "mt-4 rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.06]";
@@ -235,7 +251,7 @@ function ClientPanel({
   return (
     <Dialog title={b.name} onClose={onClose} wide>
       {/* QR */}
-      <div className="flex flex-col gap-5 sm:flex-row">
+      {qrEnabled && <div className="flex flex-col gap-5 sm:flex-row">
         {qr ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={qr} alt={`QR code for ${b.name}`} className="size-40 shrink-0 self-center rounded-xl border border-slate-200 sm:self-start" />
@@ -262,7 +278,7 @@ function ClientPanel({
             </a>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Payment */}
       <div className={section}>
@@ -270,7 +286,7 @@ function ClientPanel({
           <div>
             <p className={heading}>Payment</p>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-              <Pill tone={SUB_TONE[sub]}>{SUB_WORD[sub]}</Pill>
+              <Pill tone={SUB_TONE[sub]}>{qrEnabled || sub !== "Active" ? SUB_WORD[sub] : "Paid"}</Pill>
               {b.paidUntil ? `Paid until ${fmtDate(b.paidUntil)}` : "No payment recorded"}
               {plan && <span className="text-slate-400">({plan.name}, {inr(plan.priceInr)})</span>}
             </p>
@@ -279,11 +295,11 @@ function ClientPanel({
             <IndianRupee size={16} /> {b.paidUntil ? "Record renewal" : "Record payment"}
           </button>
         </div>
-        {(sub === "Unpaid" || sub === "Expired") && <p className="mt-2 text-xs text-slate-500">Customers see “not active” until a payment is recorded.</p>}
+        {qrEnabled && (sub === "Unpaid" || sub === "Expired") && <p className="mt-2 text-xs text-slate-500">Customers see “not active” until a payment is recorded.</p>}
       </div>
 
       {/* Reviews */}
-      <div className={section}>
+      {qrEnabled && <div className={section}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className={heading}>Reviews</p>
@@ -314,16 +330,28 @@ function ClientPanel({
             <RefreshCw size={15} className={act.busy ? "animate-pulse text-accent" : ""} /> Write new with AI
           </button>
         </div>
-      </div>
+      </div>}
+
+      {hasReviewReplies(b) && (
+        <div className={`${section} flex flex-wrap items-center justify-between gap-3`}>
+          <div>
+            <p className={heading}>Google replies</p>
+            <p className="mt-1 text-sm text-slate-600">Auto-replies · {replyStatus}</p>
+          </div>
+          <button onClick={() => setView("replies")} className={PRIMARY}>
+            <MessageSquareReply size={16} /> Reply settings
+          </button>
+        </div>
+      )}
 
       {/* Details */}
       <div className={`${section} flex flex-wrap items-center gap-2`}>
         <button onClick={() => setView("edit")} className={`${PLAIN} ring-1 ring-slate-200`}>
           <Pencil size={15} /> Edit details
         </button>
-        <button onClick={toggle} className={`${PLAIN} ring-1 ring-slate-200`}>
+        {qrEnabled && <button onClick={toggle} className={`${PLAIN} ring-1 ring-slate-200`}>
           {b.active ? <Pause size={15} /> : <Play size={15} />} {b.active ? "Pause QR" : "Resume QR"}
-        </button>
+        </button>}
         <button onClick={remove} className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50">
           <Trash2 size={15} /> Delete
         </button>

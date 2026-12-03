@@ -13,7 +13,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     const signup = await getSignup(id);
     if (!signup) throw new Error("Sign-up not found.");
-    const v = parseBusiness(await body(req)) as ReviewBusinessInput;
+    const v = parseBusiness({ ...(await body(req)), offering: "qr" }) as ReviewBusinessInput;
     const business = await createBusiness({ ...v, signupId: id });
     await updateSignup(id, { status: "Converted", businessId: business.id });
     after(() => warmPools(business));

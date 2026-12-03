@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import * as db from "@/lib/db";
 import {
   addMonths,
+  hasReviewQr,
+  hasReviewReplies,
   todayIST,
   type Payment,
   type ReviewBusiness,
@@ -21,6 +24,7 @@ const DEFAULTS: Omit<ReviewBusinessInput, "slug" | "name"> = {
   languages: ["English"],
   placeId: "",
   reviewUrl: "",
+  offering: "qr",
   active: true,
   contactName: "",
   phone: "",
@@ -67,24 +71,39 @@ export async function getBusinessByOldSlug(slug: string): Promise<ReviewBusiness
 
 export async function createBusiness(input: Partial<ReviewBusinessInput> & { slug: string; name: string }) {
   await assertSlugFree(input.slug);
-  return normalize(await db.insert<ReviewBusiness>("businesses", { ...DEFAULTS, ...input }));
+  const replyEnrollmentId = hasReviewReplies(input) ? randomUUID() : undefined;
+  return normalize(await db.insert<ReviewBusiness>("businesses", { ...DEFAULTS, ...input, replyEnrollmentId }));
 }
 
 export async function updateBusiness(id: string, patch: Partial<ReviewBusinessInput>) {
+  const current = await db.get<ReviewBusiness>("businesses", id);
+  if (!current) return null;
+  const next = { ...current, ...patch };
+  if (hasReviewQr(next) && !next.placeId && !next.reviewUrl && (patch.offering !== undefined || patch.placeId !== undefined || patch.reviewUrl !== undefined)) {
+    throw new Error("Add the Google Place ID or the Google review link for the QR.");
+  }
+  if (hasReviewReplies(current) !== hasReviewReplies(next)) {
+    patch = { ...patch, replyEnrollmentId: randomUUID() };
+  }
   if (patch.slug) {
     await assertSlugFree(patch.slug, id);
     // Keep the old QR link working: codes already printed in a shop still point at it.
-    const current = await db.get<ReviewBusiness>("businesses", id);
-    if (current && current.slug !== patch.slug) {
+    if (current.slug !== patch.slug) {
       patch = { ...patch, oldSlugs: [...new Set([...(current.oldSlugs ?? []), current.slug])].filter((s) => s !== patch.slug) };
     }
   }
   const b = await db.update<ReviewBusiness>("businesses", id, patch);
+  if (b && current.replyEnrollmentId && !hasReviewReplies(b) && hasReviewReplies(current)) {
+    await db.remove("google-reply-settings", id, { field: "enrollmentId", value: current.replyEnrollmentId });
+    await db.remove("google-reply-connections", id, { field: "enrollmentId", value: current.replyEnrollmentId });
+  }
   return b ? normalize(b) : null;
 }
 
 export async function deleteBusiness(id: string) {
   await db.remove("businesses", id);
+  await db.remove("google-reply-settings", id);
+  await db.remove("google-reply-connections", id);
   await db.removeStats(id);
   await db.removeWhere("suggestions", "businessId", id);
 }

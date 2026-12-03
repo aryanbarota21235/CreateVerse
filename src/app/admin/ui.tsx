@@ -53,13 +53,13 @@ export function Dialog({
   );
 }
 
-export function DialogButtons({ onClose, busy, label }: { onClose: () => void; busy: boolean; label: string }) {
+export function DialogButtons({ onClose, busy, disabled, label }: { onClose: () => void; busy: boolean; disabled?: boolean; label: string }) {
   return (
     <>
       <button type="button" onClick={onClose} className={PLAIN}>
         Cancel
       </button>
-      <button disabled={busy} className={PRIMARY}>
+      <button disabled={busy || disabled} className={PRIMARY}>
         {busy ? "Saving…" : label}
       </button>
     </>
