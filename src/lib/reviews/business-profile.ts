@@ -103,7 +103,7 @@ export interface GoogleReview {
   reviewer?: { displayName?: string; isAnonymous?: boolean };
   createTime: string;
   updateTime: string;
-  reviewReply?: { updateTime: string; comment?: string };
+  reviewReply?: { updateTime: string };
 }
 
 const REVIEW_FIELDS = "reviewId,starRating,reviewer(displayName,isAnonymous),createTime,updateTime,reviewReply(updateTime)";
@@ -116,13 +116,6 @@ function reviewsUrl({ accountId, locationId }: ProfileId) {
 export function listGoogleReviews(accessToken: string, profile: ProfileId, signal: AbortSignal, pageToken = "", pageSize = 50) {
   const params = new URLSearchParams({ pageSize: String(pageSize), fields: `nextPageToken,reviews(${REVIEW_FIELDS})`, ...(pageToken ? { pageToken } : {}) });
   return googleRequest<{ reviews?: GoogleReview[]; nextPageToken?: string }>(accessToken, `${reviewsUrl(profile)}?${params}`, signal);
-}
-
-/** The newest reviews with their text and any reply, for the admin to read. Read-only. */
-export function listGoogleReviewsWithReplies(accessToken: string, profile: ProfileId, signal: AbortSignal, pageSize = 50) {
-  const fields = "totalReviewCount,averageRating,reviews(reviewId,starRating,comment,reviewer(displayName,isAnonymous),createTime,updateTime,reviewReply(comment,updateTime))";
-  const params = new URLSearchParams({ pageSize: String(pageSize), fields });
-  return googleRequest<{ reviews?: GoogleReview[]; totalReviewCount?: number; averageRating?: number }>(accessToken, `${reviewsUrl(profile)}?${params}`, signal);
 }
 
 export function getGoogleReview(accessToken: string, profile: ProfileId, reviewId: string, signal: AbortSignal, includeComment = false) {

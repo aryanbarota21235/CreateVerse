@@ -21,7 +21,7 @@ import {
 import { Dialog, DialogButtons, Empty, PageHead, Panel, Pill, Problem, Status, TABLE, TD, TH, TR, Tile, fmtDate, useAction, type Tone } from "../ui";
 import BusinessDialog, { formFrom } from "./business-dialog";
 import RepliesDialog from "./replies-dialog";
-import GoogleReviewsDialog from "./google-reviews-dialog";
+import PostedRepliesDialog from "./google-reviews-dialog";
 import { ServicePlanDialog, plansFor } from "./service-plan";
 import { REPLY_STATUS_TONE as REPLY_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
 const REPLY_NEXT: Record<ReplyStatus, string> = {
@@ -212,7 +212,6 @@ function ClientPanel({
   onClose: () => void;
 }) {
   const [view, setView] = useState<"main" | "edit" | "service" | "pay" | "reviews" | "replies" | "googleReviews">("main");
-  const canReadReviews = Boolean(replyStatus) && replyStatus !== "Connect Google" && replyStatus !== "Choose location";
   const [copied, setCopied] = useState(false);
   const [prepNote, setPrepNote] = useState("");
   const act = useAction();
@@ -241,7 +240,7 @@ function ClientPanel({
   if (view === "pay") return <PaymentDialog b={b} plans={plans} onClose={() => setView("main")} />;
   if (view === "reviews") return <SuggestionsDialog b={b} onClose={() => setView("main")} />;
   if (view === "replies") return <RepliesDialog business={b} onClose={() => setView("main")} />;
-  if (view === "googleReviews") return <GoogleReviewsDialog business={b} onClose={() => setView("main")} />;
+  if (view === "googleReviews") return <PostedRepliesDialog business={b} onClose={() => setView("main")} />;
 
   async function copy() {
     await navigator.clipboard.writeText(link);
@@ -372,8 +371,8 @@ function ClientPanel({
             {replyStatus && <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600"><Pill tone={REPLY_TONE[replyStatus]}>{replyStatus}</Pill>{REPLY_NEXT[replyStatus]}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => setView("googleReviews")} disabled={!canReadReviews} title={canReadReviews ? undefined : "Connect Google and choose the location in Reply settings first"} className={`${PLAIN} ring-1 ring-slate-200`}>
-              <Star size={15} /> See reviews and replies
+            <button onClick={() => setView("googleReviews")} className={`${PLAIN} ring-1 ring-slate-200`}>
+              <Star size={15} /> Replies posted
             </button>
             <button onClick={() => setView("replies")} className={PRIMARY}>
               <MessageSquareReply size={16} /> Reply settings
