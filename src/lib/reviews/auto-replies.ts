@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as db from "@/lib/db";
 import { BadInput } from "@/lib/admin-api";
 import { askJson, replyProvider } from "./ai";
-import { agencyGoogleConfigured, getGoogleReview, googleAccessToken, GoogleRequestError, listGoogleReviews, publishGoogleReply, validGoogleId, type GoogleReview } from "./business-profile";
+import { agencyGoogleConfigured, getGoogleReview, googleAccessToken, GoogleRequestError, listGoogleReviews, listGoogleReviewsWithReplies, publishGoogleReply, validGoogleId, type GoogleReview } from "./business-profile";
 import { getClientConnection, listClientConnectionVersions, refreshTokenFor } from "./google-connections";
 import { aiReplyInTemplate, defaultTemplates, fillName, firstName, fullTemplate, replyStatus, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type ReplyRating, type ReplySettingsView, type ReplyTemplates } from "./replies-types";
 import { getBusiness } from "./store";
@@ -21,6 +21,8 @@ interface ReplySettings extends db.Doc, Omit<ReplySettingsView, "enabled" | "nee
   template?: string;
   /** Sign-off kept as its own field for a few days; only used to show those templates in full. */
   signOff?: string;
+  /** Reviews this system replied to, newest first, so the admin can tell its replies apart. */
+  postedIds?: string[];
   enabledSince: string | null;
   checkedThrough: string | null;
   version: string;
@@ -129,6 +131,7 @@ export async function configureReplies(business: ReviewBusiness, input: Record<s
     enabledSince: enabled ? activating ? now : current?.enabledSince ?? now : null,
     checkedThrough: activating || ruleChanged ? null : current?.checkedThrough ?? null,
     leaseUntil: current?.leaseUntil ?? null,
+    postedIds: current?.postedIds ?? [],
     lastCheckAt: activating || ruleChanged ? null : view.lastCheckAt,
     lastPosted: activating || ruleChanged ? 0 : view.lastPosted,
     lastError: activating || ruleChanged ? null : view.lastError,
@@ -186,6 +189,7 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
 
   const since = Math.max(Date.parse(current.enabledSince), Date.parse(current.checkedThrough ?? current.enabledSince) - OVERLAP_MS);
   let posted = 0;
+  const postedNow: string[] = [];
   let failure: string | null = null;
   let pageToken = "";
   try {
@@ -221,6 +225,7 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
         }
         await publishGoogleReply(accessToken, current, review.reviewId, comment, signal);
         posted++;
+        postedNow.push(review.reviewId);
       }
       // Google orders by newest update first, so older pages cannot contain newly created reviews.
       pageToken = reviews.some((review) => Date.parse(review.updateTime) < since) ? "" : page.nextPageToken ?? "";
@@ -235,6 +240,7 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
       lastCheckAt: new Date().toISOString(),
       lastPosted: posted,
       lastError: failure,
+      postedIds: [...postedNow, ...(settings.postedIds ?? [])].slice(0, 1000),
     }, id, lease.version);
   }
   return { posted, ...(failure ? { error: failure } : {}) };
@@ -265,3 +271,36 @@ export async function replyStatusByBusiness(businesses: ReviewBusiness[]) {
   }));
 }
 
+
+export interface ReviewWithReply {
+  reviewId: string;
+  stars: number;
+  reviewer: string;
+  comment: string;
+  createTime: string;
+  reply: string;
+  replyTime: string | null;
+  /** Posted by these auto-replies (it may have been edited on Google since). */
+  byUs: boolean;
+}
+
+/** The client's newest Google reviews and replies, read live from Google. Nothing is stored or changed. */
+export async function recentGoogleReviews(business: ReviewBusiness) {
+  const [settings, connection] = await Promise.all([db.get<ReplySettings>(COLLECTION, business.id), getClientConnection(business)]);
+  const view = publicSettings(business, settings, connection?.version);
+  if (!view.locationId) throw new BadInput("Connect Google and choose the location first, in Reply settings.");
+  const accessToken = await googleAccessToken(refreshTokenFor(connection));
+  const page = await listGoogleReviewsWithReplies(accessToken, view, AbortSignal.timeout(15_000));
+  const ours = new Set(settings?.postedIds ?? []);
+  const reviews: ReviewWithReply[] = (page.reviews ?? []).map((r) => ({
+    reviewId: r.reviewId,
+    stars: GOOGLE_RATINGS[r.starRating as keyof typeof GOOGLE_RATINGS] ?? 0,
+    reviewer: r.reviewer?.isAnonymous ? "" : r.reviewer?.displayName ?? "",
+    comment: r.comment ?? "",
+    createTime: r.createTime,
+    reply: r.reviewReply?.comment ?? "",
+    replyTime: r.reviewReply?.updateTime ?? null,
+    byUs: Boolean(r.reviewReply) && ours.has(r.reviewId),
+  }));
+  return { total: page.totalReviewCount ?? null, average: page.averageRating ?? null, reviews };
+}
