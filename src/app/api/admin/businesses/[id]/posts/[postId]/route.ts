@@ -1,5 +1,5 @@
-import { adminRoute, BadInput } from "@/lib/admin-api";
-import { deletePost, publishPost } from "@/lib/reviews/google-posts";
+import { adminRoute, BadInput, body } from "@/lib/admin-api";
+import { deletePost, editPost, publishPost } from "@/lib/reviews/google-posts";
 import { getBusiness } from "@/lib/reviews/store";
 
 export const maxDuration = 60;
@@ -17,6 +17,14 @@ export async function POST(_req: Request, context: Context) {
   return adminRoute(async () => {
     const { business, postId } = await client(context);
     return { post: await publishPost(business, postId) };
+  });
+}
+
+/** Edit the text or date of a post that has not gone out. */
+export async function PATCH(req: Request, context: Context) {
+  return adminRoute(async () => {
+    const { business, postId } = await client(context);
+    return { post: await editPost(business, postId, await body(req)) };
   });
 }
 
