@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ExternalLink, ImagePlus, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_TEXT_LENGTH, type GooglePost, type LibraryPhoto } from "@/lib/reviews/posts-types";
-import { todayIST, type ReviewBusiness } from "@/lib/reviews/types";
-import { Dialog, Problem, useAction } from "../ui";
+import { todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
+import { Pill, Problem, useAction } from "../ui";
+import { OUTLINE, ServiceStrip, clientPath } from "./parts";
 
 type Data = { posts: GooglePost[]; library: LibraryPhoto[]; ready: boolean; aiConfigured: boolean; paidUp: boolean };
 type Tab = "ai" | "one" | "photos";
 type Photo = { full: string; thumb: string };
-const OUTLINE = `${PLAIN} ring-1 ring-slate-200`;
 const CARD = "space-y-3 rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.08]";
 const day = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const GAP_WORDS: Record<number, string> = { 1: "Every day", 2: "Every 2 days", 3: "Every 3 days", 7: "Once a week" };
@@ -49,7 +50,7 @@ const STATUS: Record<GooglePost["status"], { label: string; tone: string }> = {
 };
 
 /** Photo posts for the client's Google listing: AI makes a batch from the photo library, or you write one yourself. */
-export default function PostsDialog({ business, onClose }: { business: ReviewBusiness; onClose: () => void }) {
+export default function PostsTab({ business, plan }: { business: ReviewBusiness; plan?: Plan }) {
   const url = `/api/admin/businesses/${business.id}/posts`;
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -186,9 +187,12 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
   }
 
   if (!data) {
-    return <Dialog title={`Google posts for ${business.name}`} onClose={onClose}>
-      {loadError ? <Problem message={loadError} /> : <p className="text-sm text-slate-600">Loading posts…</p>}
-    </Dialog>;
+    return <>
+      <ServiceStrip icon={ImagePlus} title="Google posts" status={null} b={business} plan={plan} />
+      <section className="rounded-[20px] bg-white p-5 ring-1 ring-[#102A43]/[0.06]">
+        {loadError ? <Problem message={loadError} /> : <p className="text-sm text-slate-600">Loading posts…</p>}
+      </section>
+    </>;
   }
 
   const waiting = data.posts.filter((p) => p.status !== "posted").sort((a, b) => a.date.localeCompare(b.date));
@@ -196,13 +200,19 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
   const photos = data.library;
   const tabs: [Tab, string][] = [["ai", "Make with AI"], ["one", "Write one"], ["photos", `Photos (${photos.length})`]];
   const last = waiting.filter((p) => p.status === "scheduled").at(-1)?.date;
+  const failed = waiting.filter((p) => p.status === "failed").length;
+  const scheduled = waiting.length - failed;
 
   return (
-    <Dialog title={`Google posts for ${business.name}`} onClose={onClose} wide>
-      <p className="text-sm text-slate-600">A post is a photo with a short text on the client’s Google listing. Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
-      {!data.ready && <p className="mt-3 rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the location first, in <b>Reply settings</b>. You can prepare posts now; they go out once Google is connected.</p>}
-      {data.ready && !data.paidUp && <p className="mt-3 rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">No payment covers today. Posts wait until a payment is recorded.</p>}
+    <>
+      <ServiceStrip icon={ImagePlus} title="Google posts" b={business} plan={plan}
+        status={<Pill tone={failed ? "bad" : scheduled ? "good" : "plain"}>{failed ? `${failed} failed` : scheduled ? `${scheduled} scheduled` : "Nothing scheduled"}</Pill>} />
+      {!data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the location first, in <Link href={clientPath(business.id, "replies")} className="font-semibold underline">Auto-replies, Settings</Link>. You can prepare posts now; they go out once Google is connected.</p>}
+      {data.ready && !data.paidUp && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">No payment covers today. Posts wait until a <Link href={clientPath(business.id, "payments")} className="font-semibold underline">payment is recorded</Link>.</p>}
 
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+      <div className="lg:order-2">
+      <p className="text-[13px] text-slate-500">A post is a photo with a short text on the client’s Google listing. Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
       <div role="tablist" aria-label="Add posts" className="mt-3 flex gap-1 rounded-xl bg-white p-1 ring-1 ring-[#102A43]/[0.08]">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
@@ -222,7 +232,7 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
             </p>
           )}
           <fieldset disabled={busy || !data.aiConfigured || photos.length === 0} className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="ai-count" className={LABEL}>How many posts</label>
                 <select id="ai-count" className={FIELD} value={count} onChange={(e) => setCount(e.target.value)}>
@@ -235,7 +245,7 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
                   {POST_GAPS.map((g) => <option key={g} value={g}>{GAP_WORDS[g]}</option>)}
                 </select>
               </div>
-              <div>
+              <div className="col-span-2">
                 <label htmlFor="ai-start" className={LABEL}>First post on</label>
                 <input id="ai-start" type="date" required className={FIELD} min={todayIST()} value={start} onChange={(e) => setStart(e.target.value)} />
               </div>
@@ -297,7 +307,7 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
             {uploading && <span className="text-sm text-slate-600">{uploading}</span>}
           </div>
           {photos.length === 0 ? <p className="text-sm text-slate-500">No photos yet. Choose several at once.</p> : (
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
               {photos.map((entry) => (
                 <li key={entry.id} className="relative">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -311,10 +321,13 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
         </div>
       )}
 
-      {note && <p role="status" className="mt-3 text-sm font-medium text-emerald-800">{note}</p>}
+      </div>
+
+      <div className="min-w-0 lg:order-1">
+      {note && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">{note}</p>}
       <Problem message={error || loadError || undefined} />
 
-      <PostList title="Waiting to go out" empty="Nothing is scheduled." posts={waiting} editing={editing} setEditing={setEditing} onSave={saveEdit} busy={busy}>
+      <PostList first title="Waiting to go out" empty="Nothing is scheduled." posts={waiting} editing={editing} setEditing={setEditing} onSave={saveEdit} busy={busy}>
         {(post) => (
           <>
             <button type="button" className={`${OUTLINE} h-9`} disabled={busy || !data.ready || post.status === "posting"} onClick={() => postNow(post)}><Send size={14} /> {post.status === "failed" ? "Try again now" : "Post now"}</button>
@@ -326,19 +339,21 @@ export default function PostsDialog({ business, onClose }: { business: ReviewBus
       <PostList title="Posted on Google" empty="No posts have gone out yet." posts={done}>
         {(post) => post.googleUrl ? <a className={`${PLAIN} h-9`} href={post.googleUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Google</a> : null}
       </PostList>
-    </Dialog>
+      </div>
+      </div>
+    </>
   );
 }
 
 type Editing = { id: string; text: string; date: string } | null;
 
-function PostList({ title, empty, posts, children, editing, setEditing, onSave, busy }: {
-  title: string; empty: string; posts: GooglePost[]; children: (post: GooglePost) => React.ReactNode;
+function PostList({ title, empty, posts, children, editing, setEditing, onSave, busy, first }: {
+  title: string; empty: string; posts: GooglePost[]; children: (post: GooglePost) => React.ReactNode; first?: boolean;
   editing?: Editing; setEditing?: (value: Editing) => void; onSave?: () => void; busy?: boolean;
 }) {
   return (
-    <section className="mt-4">
-      <h3 className="text-sm font-semibold text-[#102A43]">{title} <span className="font-normal text-slate-500">({posts.length})</span></h3>
+    <section className={first ? "" : "mt-5"}>
+      <h3 className="text-[15px] font-semibold tracking-tight text-[#102A43]">{title} <span className="font-normal text-slate-500">({posts.length})</span></h3>
       {posts.length === 0 ? <p className="mt-1 text-sm text-slate-500">{empty}</p> : (
         <ul className="mt-2 space-y-2.5">
           {posts.map((post) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FIELD, LABEL } from "@/lib/reviews/look";
+import { CARD, FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
 import { MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, slugify, type ClientOffering, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 import { ServicePlanPicker } from "./service-plan";
@@ -57,6 +57,7 @@ export default function BusinessDialog({
   slugLocked,
   note,
   initialLink,
+  inline,
   onClose,
 }: {
   title: string;
@@ -70,11 +71,14 @@ export default function BusinessDialog({
   note?: React.ReactNode;
   /** A Google link from a sign-up form, read automatically when the dialog opens */
   initialLink?: string;
+  /** Laid on a page (the client's Details tab) instead of in a popup. Saving keeps the form open. */
+  inline?: boolean;
   onClose: () => void;
 }) {
   const [f, setF] = useState(initial);
   const [slugTouched, setSlugTouched] = useState(Boolean(slugLocked));
   const { run, busy, error } = useAction();
+  const [saved, setSaved] = useState(false);
   const qrEnabled = hasReviewQr(f);
   const editing = method === "PATCH";
 
@@ -163,20 +167,24 @@ export default function BusinessDialog({
     // Service and plan change only in their own dialog, so editing details never moves a client to another plan.
     const details = Object.fromEntries(Object.entries(f).filter(([k]) => k !== "offering" && k !== "planId"));
     const payload = editing ? details : { ...f, ...(!qrEnabled ? { slug: "" } : {}) };
-    if (await run(url, method, { ...payload, ...(link ?? {}) })) onClose();
+    setSaved(false);
+    if (await run(url, method, { ...payload, ...(link ?? {}) })) {
+      setSaved(true);
+      onClose();
+    }
   }
 
   const hint = "mt-1 text-xs text-slate-500";
   const group = "rounded-2xl bg-white/70 p-4 ring-1 ring-[#102A43]/[0.06] sm:col-span-2";
   const groupTitle = "text-sm font-semibold text-[#102A43]";
 
-  return (
-    <Dialog title={title} onClose={onClose} onSubmit={save} wide footer={<DialogButtons onClose={onClose} busy={busy} label={submitLabel} />}>
+  const fields = (
+    <>
       {note}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor="b-name">Business name</label>
-          <input id="b-name" required autoFocus value={f.name} onChange={set("name")} className={FIELD} placeholder="Sharma Sweets" />
+          <input id="b-name" required autoFocus={!inline} value={f.name} onChange={set("name")} className={FIELD} placeholder="Sharma Sweets" />
         </div>
         {!editing && <div className={group}>
           <ServicePlanPicker offering={f.offering} planId={f.planId} plans={plans} onChange={(v) => setF((p) => ({ ...p, ...v }))} />
@@ -323,6 +331,23 @@ export default function BusinessDialog({
         </>}
       </div>
       <Problem message={error} />
+    </>
+  );
+
+  if (inline) {
+    return (
+      <form onSubmit={save} onChange={() => setSaved(false)} aria-label={title} className={`${CARD} p-5`}>
+        {fields}
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-[#102A43]/[0.06] pt-4">
+          {saved && <p role="status" className="text-sm font-medium text-[#3a6729]">Saved.</p>}
+          <button disabled={busy} className={PRIMARY}>{busy ? "Saving…" : submitLabel}</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <Dialog title={title} onClose={onClose} onSubmit={save} wide footer={<DialogButtons onClose={onClose} busy={busy} label={submitLabel} />}>
+      {fields}
     </Dialog>
   );
 }

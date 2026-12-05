@@ -79,7 +79,7 @@ export default async function Overview() {
                 {attention.slice(0, 6).map(({ b, s }) => (
                   <tr key={b.id} className={TR}>
                     <td className={TD}>
-                      <div className="font-semibold text-slate-900">{b.name}</div>
+                      <Link href={`/admin/clients/${b.id}/payments`} className="font-semibold text-slate-900 hover:text-accent-dim hover:underline">{b.name}</Link>
                       <div className="text-xs text-slate-500">{b.phone || b.city}</div>
                     </td>
                     <td className={TD}><Pill tone={s === "Expiring" ? "warn" : "bad"}>{s}</Pill></td>
@@ -100,7 +100,7 @@ export default async function Overview() {
               <tbody>
                 {replyTodo.slice(0, 8).map((b) => (
                   <tr key={b.id} className={TR}>
-                    <td className={TD}><div className="font-semibold text-slate-900">{b.name}</div><div className="text-xs text-slate-500">{b.phone || b.city}</div></td>
+                    <td className={TD}><Link href={`/admin/clients/${b.id}/replies`} className="font-semibold text-slate-900 hover:text-accent-dim hover:underline">{b.name}</Link><div className="text-xs text-slate-500">{b.phone || b.city}</div></td>
                     <td className={`${TD} whitespace-nowrap`}>{OFFERING_SHORT[b.offering ?? "qr"]}</td>
                     <td className={TD}><Pill tone={REPLY_STATUS_TONE[replyStatuses[b.id]]}>{replyStatuses[b.id]}</Pill></td>
                   </tr>

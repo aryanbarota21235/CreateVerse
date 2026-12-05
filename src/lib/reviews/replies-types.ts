@@ -74,7 +74,7 @@ export interface ReplySettingsView {
 
 export type ReplyStatus = "Connect Google" | "Choose location" | "Approval needed" | "Off" | "Not paid" | "Check failed" | "On";
 
-/** One status word per client, the same in the client list, the client panel and the overview. */
+/** One status word per client, the same in the client list, the client page and the overview. */
 export function replyStatus(s: { connected: boolean; locationId: string; enabled: boolean; lastError: string | null; needsRatingApproval: boolean; paid: boolean }): ReplyStatus {
   if (!s.connected) return "Connect Google";
   if (!s.locationId) return "Choose location";

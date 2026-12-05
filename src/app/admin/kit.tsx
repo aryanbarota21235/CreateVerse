@@ -44,6 +44,11 @@ export function Status({ tone = "plain", children }: { tone?: Tone; children: Re
   );
 }
 
+/** A small status dot, for places too tight for a word. The word is read out to screen readers. */
+export function Dot({ tone = "plain", label }: { tone?: Tone; label: string }) {
+  return <span role="img" aria-label={label} title={label} className={`inline-block size-2 shrink-0 rounded-full ${DOT[tone]}`} />;
+}
+
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">

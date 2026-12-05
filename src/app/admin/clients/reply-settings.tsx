@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Link2, MessageCircle, RefreshCw } from "lucide-react";
-import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
+import { CARD, FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import { NAME_TAG, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
 import type { ReviewBusiness } from "@/lib/reviews/types";
-import { Dialog, DialogButtons, Problem, useAction } from "../ui";
+import { Problem, useAction } from "../ui";
 
 type Setup = {
   settings: ReplySettingsView;
@@ -35,7 +36,8 @@ function Step({ n, title, done, locked, lockedText, children }: { n: number; tit
   );
 }
 
-export default function RepliesDialog({ business, onClose }: { business: ReviewBusiness; onClose: () => void }) {
+/** The four setup steps for a client's Google auto-replies, and the button that checks for new reviews now. */
+export default function ReplySettings({ business }: { business: ReviewBusiness }) {
   const url = `/api/admin/businesses/${business.id}/replies`;
   const [setup, setSetup] = useState<Setup | null>(null);
   const [draft, setDraft] = useState<Rule | null>(null);
@@ -47,6 +49,7 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
   const [invite, setInvite] = useState("");
   const [reload, setReload] = useState(0);
   const { run, busy, error } = useAction();
+  const router = useRouter();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,13 +76,15 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
           setSetup((previous) => previous && { ...previous, clientConnected: true, googleConfigured: data.googleConfigured });
           setInvite("");
           setNote("The client connected their Google account. Now choose their location.");
+          // The status in the page header and on the tab comes from the server: read it again.
+          router.refresh();
         }
       } catch {
         /* the next tick tries again */
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [waiting, url]);
+  }, [waiting, url, router]);
 
   async function loadProfiles() {
     setReadingProfiles(true);
@@ -112,9 +117,9 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
   }
 
   if (!setup || !draft) {
-    return <Dialog title={`Google replies for ${business.name}`} onClose={onClose}>
+    return <section className={`${CARD} p-5`}>
       {loadError ? <Problem message={loadError} /> : <p className="text-sm text-slate-600">Loading reply settings…</p>}
-    </Dialog>;
+    </section>;
   }
 
   const saved = setup.settings;
@@ -196,8 +201,7 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
     : "Off";
 
   return (
-    <Dialog title={`Google replies for ${business.name}`} onClose={onClose} onSubmit={save} wide
-      footer={<DialogButtons onClose={onClose} busy={busy} disabled={!dirty || (needsApproval && !confirmed) || aiBlocked} label="Save reply settings" />}>
+    <form onSubmit={save}>
       <p className="mb-3 text-sm text-slate-600">
         Status: <span className="font-semibold text-[#102A43]">{status}</span>. Replies go out once a day, at about 10 a.m., to new reviews that have no reply yet.
       </p>
@@ -241,7 +245,7 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
                 <button type="button" className={OUTLINE} onClick={copyLink}><Copy size={15} /> Copy link</button>
                 {whatsapp
                   ? <a className={OUTLINE} href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle size={15} /> Send on WhatsApp</a>
-                  : <span className="self-center text-xs text-slate-500">Add the client’s phone in Edit details to send it on WhatsApp.</span>}
+                  : <span className="self-center text-xs text-slate-500">Add the client’s phone in the Details tab to send it on WhatsApp.</span>}
               </div>
               {waiting && <p className="text-xs text-slate-500">Waiting for the client to connect…</p>}
             </div>
@@ -287,7 +291,7 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
               {NAME_TAG} becomes the reviewer’s first name from Google (“Hi Dev,”), or “there” when Google doesn’t show one.
               {draft.mode === "ai" && " The AI writes the middle; the Hi line and sign-off come from these."}
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {REPLY_RATINGS.map((rating) => (
                 <div key={rating}>
                   <label htmlFor={`reply-template-${rating}`} className="mb-1 block text-xs font-semibold text-slate-600">{"★".repeat(rating)} {rating} {rating === 1 ? "star" : "stars"}</label>
@@ -320,17 +324,20 @@ export default function RepliesDialog({ business, onClose }: { business: ReviewB
                 : "The client agreed to the replies above."}
             </span>
           </label>
-          <p className="text-xs text-slate-500">Press <b>Save reply settings</b> at the bottom to apply.</p>
+          <p className="text-xs text-slate-500">Press <b>Save reply settings</b> below to apply.</p>
         </Step>
       </fieldset>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" className={OUTLINE} disabled={!saved.enabled || !setup.paidUp || dirty || busy} onClick={checkNow}>Check for new reviews now</button>
         <a className={PLAIN} href="https://business.google.com/reviews" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open Google reviews</a>
+        <span className="flex-1" />
+        {dirty && <button type="button" className={PLAIN} disabled={busy} onClick={() => { setDraft(saved); setConfirmed(false); setNote(""); }}>Discard changes</button>}
+        <button className={PRIMARY} disabled={busy || !dirty || (needsApproval && !confirmed) || aiBlocked}>{busy ? "Saving…" : "Save reply settings"}</button>
       </div>
       {saved.lastCheckAt && <p className="mt-2 text-xs text-slate-500">Last check {new Date(saved.lastCheckAt).toLocaleString("en-IN")} · {saved.lastPosted} {saved.lastPosted === 1 ? "reply" : "replies"} posted</p>}
       {note && <p role="status" className="mt-2 text-sm font-medium text-emerald-800">{note}</p>}
       <Problem message={error || loadError || saved.lastError || undefined} />
-    </Dialog>
+    </form>
   );
 }

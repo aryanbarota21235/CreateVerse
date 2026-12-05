@@ -97,7 +97,7 @@ const LANGUAGE_CODES: Record<string, string> = { Hindi: "hi", Punjabi: "pa", Mar
 function failureText(e: unknown) {
   if (e instanceof GoogleRequestError) {
     if (e.status === 400) return "Google refused this post. Posts can't contain a phone number, and the photo must be clear and at least 400 x 300.";
-    if (e.status === 401 || e.status === 403) return "Google did not allow posting for this listing. Reconnect the client's Google account in Reply settings.";
+    if (e.status === 401 || e.status === 403) return "Google did not allow posting for this listing. Reconnect the client's Google account in the Auto-replies tab.";
     return `Google returned an error (${e.status}). Try again later.`;
   }
   return e instanceof Error ? e.message : "The post could not be published.";
@@ -112,7 +112,7 @@ export async function publishPost(business: ReviewBusiness, postId: string, sign
   if (!isPaidUp(business)) throw new BadInput("Record a payment first. Posts go out only while the client is paid up.");
   if (!post.photoId) throw new BadInput("The photo for this post is gone. Delete it and make a new one.");
   const profile = await replySettingsFor(business);
-  if (!profile.locationId) throw new BadInput("Connect Google and choose the location in Reply settings first.");
+  if (!profile.locationId) throw new BadInput("Connect Google and choose the location in the Auto-replies tab first.");
 
   // Marked first, so a second press or the daily run cannot publish the same post twice.
   await db.update<GooglePost>(POSTS, post.id, { status: "posting", postedAt: new Date().toISOString(), error: "" });

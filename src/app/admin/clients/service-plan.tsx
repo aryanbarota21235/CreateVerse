@@ -84,9 +84,9 @@ function effects(b: ReviewBusiness, next: ClientOffering) {
   const lines: string[] = [];
   const had = { qr: hasReviewQr(b), replies: hasReviewReplies(b) };
   const will = { qr: hasReviewQr({ offering: next }), replies: hasReviewReplies({ offering: next }) };
-  if (!had.qr && will.qr) lines.push("The review QR page is made. It goes live while the client is paid up; download the poster from the client page.");
+  if (!had.qr && will.qr) lines.push("The review QR page is made. It goes live while the client is paid up; download the poster from the Review QR tab.");
   if (had.qr && !will.qr) lines.push("The QR page stops. Printed QR codes keep working: they open Google's review form directly, without suggestions.");
-  if (!had.replies && will.replies) lines.push("Auto-replies need setting up: open Reply settings next and send the client the Google connect link.");
+  if (!had.replies && will.replies) lines.push("Auto-replies need setting up: open the Auto-replies tab next and send the client the Google connect link.");
   if (had.replies && !will.replies) lines.push("Auto-replies stop and the client's Google connection is removed. Their reply wording is kept in case they come back.");
   return lines;
 }

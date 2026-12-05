@@ -5,12 +5,12 @@ import { ExternalLink } from "lucide-react";
 import { PLAIN } from "@/lib/reviews/look";
 import type { ReviewBusiness } from "@/lib/reviews/types";
 import type { PostedReply } from "@/lib/reviews/auto-replies";
-import { Dialog, Problem } from "../ui";
+import { Problem } from "../ui";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 /** Every reply the auto-replies posted for this client, from our own records. Opening it never calls Google. */
-export default function PostedRepliesDialog({ business, onClose }: { business: ReviewBusiness; onClose: () => void }) {
+export default function PostedReplies({ business }: { business: ReviewBusiness }) {
   const [replies, setReplies] = useState<PostedReply[] | null>(null);
   const [error, setError] = useState("");
   const [stars, setStars] = useState(0);
@@ -30,7 +30,7 @@ export default function PostedRepliesDialog({ business, onClose }: { business: R
   const chips = [0, 5, 4, 3, 2, 1].map((n) => ({ n, label: n ? `${n}★ (${list.filter((r) => r.stars === n).length})` : `All (${list.length})` }));
 
   return (
-    <Dialog title={`Replies posted for ${business.name}`} onClose={onClose} wide>
+    <div>
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-sm text-slate-600">
           {replies ? `${list.length} ${list.length === 1 ? "reply" : "replies"} posted by auto-replies, newest first.` : error ? "" : "Loading…"}
@@ -72,6 +72,6 @@ export default function PostedRepliesDialog({ business, onClose }: { business: R
           </li>
         ))}
       </ul>
-    </Dialog>
+    </div>
   );
 }
