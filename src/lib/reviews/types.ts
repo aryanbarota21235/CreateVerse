@@ -48,20 +48,9 @@ export type ReviewLanguage = (typeof TEMPLATE_LANGUAGES)[number];
 
 export const MAX_LANGUAGES = 6;
 
-export const CLIENT_OFFERINGS = ["qr", "replies", "both"] as const;
+/** One short name for each mix of services. The website's service switch uses it, and sign-ups and plans save it. */
+export const CLIENT_OFFERINGS = ["qr", "replies", "posts", "both", "qr-posts", "replies-posts", "all"] as const;
 export type ClientOffering = (typeof CLIENT_OFFERINGS)[number];
-export const CLIENT_OFFERING_LABELS: Record<ClientOffering, string> = {
-  qr: "Review QR only",
-  replies: "Google replies only",
-  both: "Review QR and replies",
-};
-/** Short names for the service switch on the website and the admin plan groups. */
-export const OFFERING_SHORT: Record<ClientOffering, string> = { qr: "Review QR", replies: "Auto-replies", both: "QR + Auto-replies" };
-export const OFFERING_BLURB: Record<ClientOffering, string> = {
-  qr: "A counter QR: customers scan, pick a review in their language and post it on Google.",
-  replies: "Every new Google review gets a polite reply from your business, every day.",
-  both: "More reviews from the QR, and every one of them answered.",
-};
 
 /** What a client can take. Any mix: one, two or all three. */
 export const SERVICES = ["qr", "replies", "posts"] as const;
@@ -72,13 +61,18 @@ export const SERVICE_BLURB: Record<Service, string> = {
   replies: "A reply to every new Google review, every day.",
   posts: "Posts on the Google listing, made and scheduled by us.",
 };
-const OFFERING_SERVICES: Record<ClientOffering, Service[]> = { qr: ["qr"], replies: ["replies"], both: ["qr", "replies"] };
-export const servicesOfOffering = (o: ClientOffering | undefined): Service[] => OFFERING_SERVICES[o ?? "qr"];
+const OFFERING_SERVICES: Record<ClientOffering, Service[]> = {
+  qr: ["qr"], replies: ["replies"], posts: ["posts"], both: ["qr", "replies"],
+  "qr-posts": ["qr", "posts"], "replies-posts": ["replies", "posts"], all: ["qr", "replies", "posts"],
+};
+export const servicesOfOffering = (o: ClientOffering | undefined): Service[] => OFFERING_SERVICES[o ?? "qr"] ?? OFFERING_SERVICES.qr;
 /** In the fixed order, without repeats or unknown names. */
 export const cleanServices = (list: readonly unknown[]): Service[] => SERVICES.filter((s) => list.includes(s));
 /** "Review QR + Auto-replies" */
 export const serviceNames = (list: readonly Service[]) => cleanServices(list).map((s) => SERVICE_NAME[s]).join(" + ") || "No service";
 export const sameServices = (a: readonly Service[], b: readonly Service[]) => cleanServices(a).join() === cleanServices(b).join();
+/** The mix name for a set of services. */
+export const offeringOf = (services: readonly Service[]): ClientOffering => CLIENT_OFFERINGS.find((o) => sameServices(OFFERING_SERVICES[o], services)) ?? "qr";
 
 export interface ReviewBusiness {
   id: string;
@@ -147,7 +141,7 @@ export interface Plan {
   createdAt: string;
   /** The services this plan covers: one, or several sold together at one price. */
   services: Service[];
-  /** The website's name for the same thing. Plans with Google posts are not on the website yet. */
+  /** The mix name for the same services, worked out from them. */
   offering: ClientOffering;
   name: string;
   priceInr: number;
@@ -173,7 +167,7 @@ export interface Signup {
   category: string;
   city: string;
   mapsLink: string;
-  /** The service picked on the website. Sign-ups from before services existed are Review QR. */
+  /** The mix of services picked on the website. Sign-ups from before services existed are Review QR. */
   offering?: ClientOffering;
   planId: string;
   branches: number;

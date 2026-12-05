@@ -1,8 +1,8 @@
 "use client";
 
-import { SERVICE_LABEL, type Service } from "./plan-format";
+import { bestValue, serviceLabel, type Service } from "./plan-format";
 
-/** QR code / Auto-replies / Both. "Both" carries a best-value tag. */
+/** One button per choice (QR code / Auto-replies / Both, and Google posts once on sale). The biggest bundle carries a best-value tag. */
 export default function ServiceSwitch({
   services,
   value,
@@ -14,13 +14,16 @@ export default function ServiceSwitch({
   onChange: (s: Service) => void;
   small?: boolean;
 }) {
+  const best = bestValue(services);
+  // Up to three sit in one row. More than that (once Google posts are on sale) wrap: two a row on phones.
+  const many = services.length > 3;
   return (
-    // Phones: equal columns across the width, the tag under "Both". Wider screens: one pill row.
+    // Phones: equal columns across the width, the tag under the name. Wider screens: one pill row.
     <div
       role="radiogroup"
       aria-label="Service"
-      style={{ gridTemplateColumns: `repeat(${services.length}, minmax(0, 1fr))` }}
-      className="grid w-full rounded-[22px] bg-white p-1 shadow-[0_1px_2px_rgba(16,42,67,0.06)] ring-1 ring-[#102A43]/10 sm:inline-flex sm:w-auto sm:rounded-full"
+      style={{ gridTemplateColumns: `repeat(${many ? 2 : services.length}, minmax(0, 1fr))` }}
+      className={`grid w-full rounded-[22px] bg-white p-1 shadow-[0_1px_2px_rgba(16,42,67,0.06)] ring-1 ring-[#102A43]/10 sm:inline-flex sm:w-auto ${many ? "sm:flex-wrap sm:rounded-[26px]" : "sm:rounded-full"}`}
     >
       {services.map((s) => {
         const on = s === value;
@@ -35,8 +38,8 @@ export default function ServiceSwitch({
               on ? "bg-[#102A43] text-white shadow-[0_8px_18px_-10px_rgba(16,42,67,0.8)]" : "text-[#102A43]/70 hover:text-[#102A43]"
             }`}
           >
-            {SERVICE_LABEL[s]}
-            {s === "both" && (
+            {serviceLabel(s, services)}
+            {s === best && (
               <span className={`rounded-full px-1.5 py-px text-[9px] font-bold uppercase tracking-wide sm:text-[10px] ${on ? "bg-sky-400/20 text-sky-100" : "bg-sky-50 text-[#0369A1]"}`}>
                 Best value
               </span>

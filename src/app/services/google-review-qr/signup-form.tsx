@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { Check, CheckCircle2, ChevronDown } from "lucide-react";
 import { site } from "@/lib/site";
-import { SERVICES, SERVICE_FORM, inr, period, startPlan, type PublicPlan, type Service } from "./plan-format";
+import { SERVICE_FORM, inr, offeredServices, period, startPlan, type PublicPlan, type Service } from "./plan-format";
 import ServiceSwitch from "./service-switch";
 
 const field =
@@ -53,10 +53,10 @@ export default function SignupForm({
     }
   }
 
-  const whatsapp = `${site.whatsappUrl.split("?")[0]}?text=${encodeURIComponent(`Hi CreateVerse, I just signed up for ${{ qr: "the Google Review QR", replies: "Google review auto-replies", both: "the Google Review QR and auto-replies" }[service]}.`)}`;
   const form = SERVICE_FORM[service];
-  // All three are always offered: a service without plans yet is priced on the call.
-  const services = SERVICES;
+  const whatsapp = `${site.whatsappUrl.split("?")[0]}?text=${encodeURIComponent(`Hi CreateVerse, I just signed up for ${form.signedUpFor}.`)}`;
+  // Every choice is offered even without a plan: that one is priced on the call.
+  const services = offeredServices(plans);
   const shown = plans.filter((p) => p.offering === service);
   const pickService = (s: Service) => {
     onServiceChange(s);

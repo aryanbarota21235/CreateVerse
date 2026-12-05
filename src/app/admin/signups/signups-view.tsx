@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRightCircle, Inbox, MapPin, Phone, X } from "lucide-react";
 import { FIELD, LABEL, PRIMARY, QUIET_SM } from "@/lib/reviews/look";
-import { OFFERING_SHORT, inr, type Plan, type Signup, sameServices, servicesOfOffering } from "@/lib/reviews/types";
+import { inr, type Plan, type Signup, sameServices, serviceNames, servicesOfOffering } from "@/lib/reviews/types";
 import { Dialog, Empty, Panel, Problem, TABLE, TD, TH, TR, fmtDate, useAction } from "../ui";
 import BusinessDialog, { formFrom } from "../clients/business-dialog";
 
@@ -60,7 +60,7 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
                       </div>
                     </td>
                     <td className={`${TD} whitespace-nowrap`}>
-                      <div className="font-medium text-slate-800">{OFFERING_SHORT[s.offering ?? "qr"]}</div>
+                      <div className="font-medium text-slate-800">{serviceNames(servicesOfOffering(s.offering))}</div>
                       <div className="text-xs text-slate-500">{planLabel(s.planId)}</div>
                     </td>
                     <td className={`${TD} whitespace-nowrap text-slate-500`}>{fmtDate(s.createdAt)}</td>
@@ -173,7 +173,7 @@ function SignupDialog({ s, planLabel, onClose, onConvert }: { s: Signup; planLab
         {row("Email", s.email && <a href={`mailto:${s.email}`} className="text-accent-dim">{s.email}</a>)}
         {row("Business type", s.category)}
         {row("City", s.city)}
-        {row("Service", OFFERING_SHORT[s.offering ?? "qr"])}
+        {row("Service", serviceNames(servicesOfOffering(s.offering)))}
         {row("Plan chosen", planLabel)}
         {row(
           "Google listing",

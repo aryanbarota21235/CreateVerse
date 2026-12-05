@@ -25,7 +25,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
     <>
       <PageHead
         title="Plans and services"
-        sub="A plan is a price for one service, or for several sold together. Plans marked live show on the website; plans with Google posts stay in the admin for now."
+        sub="A plan is a price for one service, or for several sold together. Plans marked live show on the website. Google posts appear there once a plan that includes them is live."
         actions={<button onClick={() => setEditing(["qr"])} className={PRIMARY}><Plus size={16} /> Add plan</button>}
       />
       <div className="space-y-4">
@@ -37,7 +37,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
               actions={<button onClick={() => setEditing(mix)} className="text-xs font-semibold text-accent-dim hover:underline">Add {title} plan</button>}>
               <p className="px-5 pb-3 pt-1 text-xs text-slate-500">{mix.length > 1 ? `One price for ${title} together.` : `For clients who take only ${title}.`}</p>
               {list.length === 0 ? (
-                <Empty icon={Tags} title={`No ${title} plans yet`} sub={mix.includes("posts") ? "Without a plan you can still record payments with a typed amount." : "Until you add one, this option is hidden on the website."} action={<button onClick={() => setEditing(mix)} className={PRIMARY}><Plus size={16} /> Add plan</button>} />
+                <Empty icon={Tags} title={`No ${title} plans yet`} sub="Until you add one, this option has no price on the website. You can still record payments with a typed amount." action={<button onClick={() => setEditing(mix)} className={PRIMARY}><Plus size={16} /> Add plan</button>} />
               ) : (
                 <div className="overflow-x-auto">
                   <table className={TABLE}>
@@ -63,7 +63,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
                           <td className={`${TD} text-right`}>{p.months}</td>
                           <td className={`${TD} text-right text-slate-500`}>{inr(Math.round(p.priceInr / p.months))}</td>
                           <td className={`${TD} text-right`}>{used[p.id] ?? 0}</td>
-                          <td className={TD}>{!p.active ? <Status>Hidden</Status> : p.services.includes("posts") ? <Status tone="brand">Admin only</Status> : <Status tone="good">Live</Status>}</td>
+                          <td className={TD}>{p.active ? <Status tone="good">Live</Status> : <Status>Hidden</Status>}</td>
                           <td className={TD}>
                             <div className="flex justify-end gap-0.5">
                               <button onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil size={16} /></button>
@@ -129,7 +129,6 @@ function PlanDialog({ plan, services, used, onClose }: { plan: Plan | null; serv
           </div>
           <p className="mt-1 text-xs text-slate-500">
             {used > 0 ? `${used} client(s) are on this plan, so its services can't change. Add a new plan instead.`
-              : f.services.includes("posts") ? "Plans with Google posts are for the admin only for now; they are not shown on the website."
               : "Tick more than one to sell them together at one price."}
           </p>
         </div>
@@ -159,8 +158,13 @@ function PlanDialog({ plan, services, used, onClose }: { plan: Plan | null; serv
         </label>
         <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
           <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} className="size-4 accent-[#0284C7]" />
-          {f.services.includes("posts") ? "In use: can be picked for clients (untick to hide it)" : "Show this plan on the public sign-up form"}
+          Show this plan on the public sign-up form
         </label>
+        {f.services.includes("posts") && f.active && (
+          <p className="-mt-2 text-xs text-amber-700 sm:col-span-2">
+            A live plan with Google posts puts Google posts on the website: its service card, its prices and the choice on the sign-up form. Untick to keep it off the website for now.
+          </p>
+        )}
       </div>
       <Problem message={error} />
     </Dialog>

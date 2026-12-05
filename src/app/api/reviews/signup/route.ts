@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSignup, listActivePlans, notifyTeam } from "@/lib/admin-data";
 import { listCategories } from "@/lib/categories";
-import { CLIENT_OFFERINGS, OFFERING_SHORT, type ClientOffering } from "@/lib/reviews/types";
+import { CLIENT_OFFERINGS, serviceNames, servicesOfOffering, type ClientOffering } from "@/lib/reviews/types";
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -35,8 +35,11 @@ export async function POST(req: Request) {
   }
   const plans = await listActivePlans();
   const picked = plans.find((p) => p.id === str(b.planId));
-  // The plan decides the service; without a plan, the service picked on the form (older pages sent none: Review QR).
-  const offering: ClientOffering = picked?.offering ?? ((CLIENT_OFFERINGS as readonly string[]).includes(str(b.offering)) ? (str(b.offering) as ClientOffering) : "qr");
+  const asked = CLIENT_OFFERINGS.find((o) => o === str(b.offering));
+  const sellsPosts = plans.some((p) => p.services.includes("posts"));
+  // The plan decides the services; without a plan, what was picked on the form (older pages sent none: Review QR).
+  // Google posts can be asked for only while they are on sale; otherwise the choice falls back to Review QR.
+  const offering: ClientOffering = picked?.offering ?? (asked && (!servicesOfOffering(asked).includes("posts") || sellsPosts) ? asked : "qr");
   const planId = picked?.id ?? "";
   const category = (await listCategories()).some((c) => c.name === str(b.category)) ? str(b.category) : "Other";
 
@@ -65,7 +68,7 @@ export async function POST(req: Request) {
       email: signup.email,
       company: businessName,
       service: "Google Review QR System",
-      budget: `${OFFERING_SHORT[offering]}: ${plan ? `${plan.name} (₹${plan.priceInr} / ${plan.months} mo)` : "plan not chosen"}`,
+      budget: `${serviceNames(servicesOfOffering(offering))}: ${plan ? `${plan.name} (₹${plan.priceInr} / ${plan.months} mo)` : "plan not chosen"}`,
       source: "Google Review QR sign-up form",
       channel: "Direct Traffic",
       message: `${category}, ${signup.city}. ${signup.message}`.trim(),

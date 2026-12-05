@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/admin-auth";
-import { listPlans, offeringOf } from "@/lib/admin-data";
+import { listPlans } from "@/lib/admin-data";
 import {
   ENQUIRY_STATUSES,
   PAYMENT_METHODS,
   MAX_LANGUAGES,
   SIGNUP_STATUSES,
   cleanServices,
+  offeringOf,
+  type ClientOffering,
   sameServices,
   serviceNames,
   slugify,
@@ -122,7 +124,7 @@ export async function assertPlanFits(sold: readonly Service[], planId: string | 
 }
 
 export function parsePlan(b: Record<string, unknown>, partial = false) {
-  const v: { services?: Service[]; offering?: "qr" | "replies" | "both"; name?: string; priceInr?: number; months?: number; description?: string; features?: string[]; popular?: boolean; active?: boolean } = {};
+  const v: { services?: Service[]; offering?: ClientOffering; name?: string; priceInr?: number; months?: number; description?: string; features?: string[]; popular?: boolean; active?: boolean } = {};
   const has = (k: string) => !partial || k in b;
   if (has("name")) {
     v.name = str(b.name, 60);
@@ -140,8 +142,7 @@ export function parsePlan(b: Record<string, unknown>, partial = false) {
   if (has("services")) {
     v.services = cleanServices(Array.isArray(b.services) ? b.services : []);
     if (!v.services.length) throw new BadInput("Pick what this plan includes.");
-    // The website still names plans by its own three choices; plans with Google posts are admin-only for now.
-    v.offering = offeringOf(v.services) ?? "qr";
+    v.offering = offeringOf(v.services);
   }
   if (has("features")) {
     const raw = Array.isArray(b.features) ? b.features.join("\n") : str(b.features, 2000);

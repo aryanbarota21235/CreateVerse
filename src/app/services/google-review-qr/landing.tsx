@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, MessageSquareReply, Minus, Plus, QrCode, Star } from "lucide-react";
+import { Check, ImagePlus, MessageSquareReply, Minus, Plus, QrCode, Star } from "lucide-react";
 import Demo from "./demo";
 import PlanCards from "./plan-cards";
 import ReviewQrPlans from "@/components/review-qr-plans";
-import { SERVICES, SERVICE_LINE, defaultService, servicesOf, type PublicPlan, type Service } from "./plan-format";
+import { ASK_NAME, SERVICE_LINE, bestValue, defaultService, offeredServices, sellsPosts, servicesOf, type PublicPlan, type Service } from "./plan-format";
 import ServiceSwitch from "./service-switch";
 
 export type { PublicPlan };
@@ -43,6 +43,26 @@ const SERVICE_CARDS: { service: Service; icon: typeof QrCode; name: string; titl
     title: "Every review answered",
     body: "Each new Google review gets a polite reply from your business, posted for you every day. You approve the wording first.",
     points: ["Replies to 5-star praise and to complaints", "Same reply per star rating, or AI-written for each review", "In the review's language", "Stop any time by disconnecting Google"],
+  },
+  // Shown only once a plan with Google posts is on sale.
+  {
+    service: "posts",
+    icon: ImagePlus,
+    name: "Google posts",
+    title: "A listing that looks alive",
+    body: "Photos, offers and news on your Google listing. We plan the posts with you and put them up for you on the day.",
+    points: ["A photo, a few lines of text, or both", "Planned ahead, posted for you on the day", "Written for your business, in your language", "Connect Google once. No password shared"],
+  },
+];
+
+const POSTS_FAQS = [
+  {
+    q: "What are Google posts?",
+    a: "Short updates that show on your Google listing: a photo, an offer or a piece of news. We plan them with you and post them for you on the day. You connect Google once, on Google's own page, the same way as for auto-replies.",
+  },
+  {
+    q: "Can I take only one service?",
+    a: "Yes. Pick what you need on the sign-up form: any one, or several together. You can add or drop a service later, and your plan changes with it.",
   },
 ];
 
@@ -99,14 +119,20 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, []);
 
-  // The pricing switch: QR code / Auto-replies / Both. Each shows its own plans.
+  // The pricing switch: one button per choice that has plans. Each shows its own plans.
+  // Google posts appear on this page only once a plan that includes them is on sale.
+  const posts = sellsPosts(plans);
+  const cards = SERVICE_CARDS.filter((c) => posts || c.service !== "posts");
+  const faqs = posts ? FAQS.flatMap((f) => (f.q.startsWith("Can I take only") ? POSTS_FAQS : [f])) : FAQS;
   const services = servicesOf(plans);
+  const best = bestValue(services) ?? "both";
+  const ask = (m: Service, short = false) => (!posts && m === "both" ? (short ? "both" : "both together") : ASK_NAME[m]);
   const [service, setService] = useState<Service>(defaultService(plans));
   const shown = plans.filter((p) => p.offering === service);
   const choose = (id: string) => setPopup(id);
   // Which service the pop-up opens on; set when a service card or "Ask about" link is pressed.
   const [popupService, setPopupService] = useState<Service | undefined>(undefined);
-  const missing = plans.length ? SERVICES.filter((s) => !services.includes(s)) : [];
+  const missing = plans.length ? offeredServices(plans).filter((s) => !services.includes(s)) : [];
   /** A service card's button: that service's plans, or the form for it when it has no plans yet. */
   const openService = (s: Service) => {
     setPopupService(s);
@@ -176,13 +202,15 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
         </div>
       </section>
 
-      {/* The two services, side by side */}
+      {/* The services, side by side */}
       <section id="services" className="scroll-mt-24 py-20 sm:py-28">
         <div className="container-site">
-          <h2 className={`${DISPLAY} max-w-2xl text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>Two services. Take one, or both.</h2>
-          <p className="mt-4 max-w-2xl text-[#102A43]/70">The QR brings in new reviews. Auto-replies make sure every new review hears back from you.</p>
-          <div className="mt-10 grid gap-5 md:grid-cols-2">
-            {SERVICE_CARDS.map((c) => (
+          <h2 className={`${DISPLAY} max-w-2xl text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>{posts ? "Three services. Take one, or any mix." : "Two services. Take one, or both."}</h2>
+          <p className="mt-4 max-w-2xl text-[#102A43]/70">
+            The QR brings in new reviews. Auto-replies make sure every new review hears back from you.{posts && " Google posts keep your listing fresh between reviews."}
+          </p>
+          <div className={`mt-10 grid gap-5 md:grid-cols-2 ${posts ? "lg:grid-cols-3" : ""}`}>
+            {cards.map((c) => (
               <div key={c.service} className="flex flex-col rounded-[26px] bg-white p-7 shadow-[0_1px_2px_rgba(16,42,67,0.05),0_18px_40px_-28px_rgba(16,42,67,0.35)] ring-1 ring-[#102A43]/[0.08] sm:p-9">
                 <div className="flex items-center gap-3">
                   <span className="flex size-11 items-center justify-center rounded-full bg-sky-50 text-[#0284C7] ring-1 ring-[#0284C7]/10">
@@ -206,7 +234,7 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
                   <button onClick={() => openService(c.service)} className="rounded-full bg-[#102A43] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#0B1B2E]">
                     {services.includes(c.service) ? `See ${c.name} plans` : `Ask about ${c.name}`}
                   </button>
-                  <a
+                  {c.service !== "posts" && <a
                     href={c.service === "qr" ? "#how" : "#review-replies"}
                     onClick={(e) => {
                       e.preventDefault();
@@ -215,18 +243,20 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
                     className="rounded-full px-4 py-3 text-sm font-bold text-[#102A43] ring-1 ring-[#102A43]/15 transition hover:bg-[#EAF2F8]"
                   >
                     How it works
-                  </a>
+                  </a>}
                 </div>
               </div>
             ))}
           </div>
           <div className="mt-5 flex flex-col items-start gap-4 rounded-[26px] bg-gradient-to-br from-[#132F4C] to-[#0B1B2E] p-7 text-white shadow-[0_30px_60px_-28px_rgba(11,27,46,0.75)] sm:flex-row sm:items-center sm:justify-between sm:p-9">
             <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-sky-200/80">Both together · Best value</p>
-              <p className={`${DISPLAY} mt-2 text-2xl font-bold tracking-[-0.02em] sm:text-[28px]`}>More reviews from the QR, and every one of them answered.</p>
+              <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-sky-200/80">{best === "all" ? "All three together" : "Both together"} · Best value</p>
+              <p className={`${DISPLAY} mt-2 text-2xl font-bold tracking-[-0.02em] sm:text-[28px]`}>
+                {best === "all" ? "More reviews, every one answered, and a listing that stays fresh." : "More reviews from the QR, and every one of them answered."}
+              </p>
             </div>
-            <button onClick={() => openService("both")} className="shrink-0 rounded-full bg-white px-6 py-3 text-sm font-bold text-[#0B1B2E] transition hover:bg-sky-50">
-              {services.includes("both") ? "See plans for both" : "Ask about both"}
+            <button onClick={() => openService(best)} className="shrink-0 rounded-full bg-white px-6 py-3 text-sm font-bold text-[#0B1B2E] transition hover:bg-sky-50">
+              {best === "all" ? "See plans for all three" : services.includes("both") ? "See plans for both" : "Ask about both"}
             </button>
           </div>
         </div>
@@ -294,12 +324,12 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
               <PlanCards key={service} plans={shown} onChoose={choose} />
               {missing.length > 0 && (
                 <p className="mt-6 text-[15px] text-[#102A43]/70">
-                  Want {missing.map((m) => (m === "both" ? "both together" : m === "qr" ? "the QR code" : "auto-replies")).join(" or ")}?{" "}
+                  Want {missing.map((m) => ask(m)).join(" or ")}?{" "}
                   {missing.map((m, i) => (
                     <span key={m}>
                       {i > 0 && " · "}
                       <button onClick={() => openService(m)} className="font-bold text-[#0369A1] underline underline-offset-4">
-                        Ask about {m === "both" ? "both" : m === "qr" ? "the QR code" : "auto-replies"}
+                        Ask about {ask(m, true)}
                       </button>
                     </span>
                   ))}{" "}
@@ -316,7 +346,7 @@ export default function Landing({ plans, categories }: { plans: PublicPlan[]; ca
         <div className="container-site grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <h2 className={`${DISPLAY} text-4xl font-bold tracking-[-0.03em] sm:text-5xl`}>Questions owners ask.</h2>
           <div className="divide-y divide-[#102A43]/10 border-y border-[#102A43]/10">
-            {FAQS.map((f) => (
+            {faqs.map((f) => (
               <details key={f.q} className="group py-5">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-semibold [&::-webkit-details-marker]:hidden">
                   {f.q}

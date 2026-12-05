@@ -1,29 +1,21 @@
 import * as db from "@/lib/db";
-import { servicesOfOffering, type ClientOffering, type Enquiry, type Plan, type Service, type Signup } from "@/lib/reviews/types";
+import { offeringOf, servicesOfOffering, type Enquiry, type Plan, type Signup } from "@/lib/reviews/types";
 
 /* Plans, review sign-ups and website enquiries, on the shared document store. */
 
 // ---------- plans ----------
 
-/** The website sells Review QR, Auto-replies or both together. Plans with Google posts have no name there yet. */
-export function offeringOf(services: Service[]): ClientOffering | null {
-  if (services.includes("posts")) return null;
-  const qr = services.includes("qr");
-  const replies = services.includes("replies");
-  return qr && replies ? "both" : replies ? "replies" : qr ? "qr" : null;
-}
-
 /** Fills fields added after a plan was first saved. Plans from before bundles name one "offering". */
 const normalizePlan = (p: Plan): Plan => {
   const services = p.services?.length ? p.services : servicesOfOffering(p.offering);
-  return { ...p, services, offering: offeringOf(services) ?? "qr", features: p.features ?? [], popular: p.popular ?? false, description: p.description ?? "" };
+  return { ...p, services, offering: offeringOf(services), features: p.features ?? [], popular: p.popular ?? false, description: p.description ?? "" };
 };
 
 export const listPlans = async () => (await db.list<Plan>("plans")).map(normalizePlan);
 
-/** Plans on sale on the website. Plans that include Google posts stay in the admin for now. */
+/** Plans on sale on the website: every plan marked "show on website", whatever mix of services it covers. */
 export async function listActivePlans(): Promise<Plan[]> {
-  return (await listPlans()).filter((p) => p.active && offeringOf(p.services)).sort((a, b) => a.priceInr - b.priceInr);
+  return (await listPlans()).filter((p) => p.active).sort((a, b) => a.priceInr - b.priceInr);
 }
 
 export const createPlan = (p: Omit<Plan, "id" | "createdAt">) => db.insert<Plan>("plans", p);
