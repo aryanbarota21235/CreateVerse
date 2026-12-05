@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { CARD, FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
-import { MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, slugify, type ClientOffering, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
+import { MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, slugify, type Plan, type ReviewBusiness, type Service } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 import { ServicePlanPicker } from "./service-plan";
 
 export type BusinessForm = {
   name: string;
-  offering: ClientOffering;
+  sold: Service[];
   slug: string;
   category: string;
   city: string;
@@ -29,7 +29,7 @@ const testUrl = (f: { placeId: string; reviewUrl: string }) => googleReviewUrl(f
 
 export const formFrom = (b: Partial<ReviewBusiness>): BusinessForm => ({
   name: b.name ?? "",
-  offering: b.offering ?? "qr",
+  sold: b.sold?.length ? b.sold : ["qr"],
   slug: b.slug ?? slugify(b.name ?? ""),
   category: b.category ?? "",
   city: b.city ?? "Karnal",
@@ -150,7 +150,7 @@ export default function BusinessDialog({
     setOtherLang("");
   }
 
-  const set = (k: Exclude<keyof BusinessForm, "languages" | "offering" | "planId">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const set = (k: Exclude<keyof BusinessForm, "languages" | "sold" | "planId">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const v = e.target.value;
     setF((p) => ({ ...p, [k]: v, ...(k === "name" && !slugTouched ? { slug: slugify(v) } : {}) }));
   };
@@ -165,7 +165,7 @@ export default function BusinessDialog({
       if (!link) return;
     }
     // Service and plan change only in their own dialog, so editing details never moves a client to another plan.
-    const details = Object.fromEntries(Object.entries(f).filter(([k]) => k !== "offering" && k !== "planId"));
+    const details = Object.fromEntries(Object.entries(f).filter(([k]) => k !== "sold" && k !== "planId"));
     const payload = editing ? details : { ...f, ...(!qrEnabled ? { slug: "" } : {}) };
     setSaved(false);
     if (await run(url, method, { ...payload, ...(link ?? {}) })) {
@@ -187,7 +187,7 @@ export default function BusinessDialog({
           <input id="b-name" required autoFocus={!inline} value={f.name} onChange={set("name")} className={FIELD} placeholder="Sharma Sweets" />
         </div>
         {!editing && <div className={group}>
-          <ServicePlanPicker offering={f.offering} planId={f.planId} plans={plans} onChange={(v) => setF((p) => ({ ...p, ...v }))} />
+          <ServicePlanPicker sold={f.sold} planId={f.planId} plans={plans} onChange={(v) => setF((p) => ({ ...p, ...v }))} />
           {qrEnabled && <p className={hint}>The QR goes live once you record a payment.</p>}
         </div>}
         <div>

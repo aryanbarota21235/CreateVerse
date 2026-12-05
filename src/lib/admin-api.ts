@@ -2,17 +2,18 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/admin-auth";
-import { listPlans } from "@/lib/admin-data";
+import { listPlans, offeringOf } from "@/lib/admin-data";
 import {
   ENQUIRY_STATUSES,
-  CLIENT_OFFERINGS,
   PAYMENT_METHODS,
   MAX_LANGUAGES,
   SIGNUP_STATUSES,
-  OFFERING_SHORT,
-  type ClientOffering,
+  cleanServices,
+  sameServices,
+  serviceNames,
   slugify,
   type ReviewBusinessInput,
+  type Service,
 } from "@/lib/reviews/types";
 
 /** Runs an admin handler: 401 unless signed in, JSON errors instead of crashes. */
@@ -62,13 +63,19 @@ const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 export function parseBusiness(b: Record<string, unknown>, partial = false): Partial<ReviewBusinessInput> {
   const v: Partial<ReviewBusinessInput> = {};
   const has = (k: string) => !partial || k in b;
+  if (has("sold")) {
+    v.sold = cleanServices(Array.isArray(b.sold) ? b.sold : []);
+    if (!v.sold.length) throw new BadInput("Pick at least one service.");
+  }
+  const qr = v.sold?.includes("qr");
   if (has("name")) {
     v.name = str(b.name, 120);
     if (!v.name) throw new BadInput("Business name is required.");
   }
   if (has("slug")) {
     v.slug = slugify(str(b.slug) || v.name || "");
-    if (!partial && b.offering === "replies" && !str(b.slug)) v.slug = `client-${randomUUID()}`;
+    // Clients without the QR have no QR link to name; they get a hidden placeholder.
+    if (!partial && !qr && !str(b.slug)) v.slug = `client-${randomUUID()}`;
     if (!v.slug) throw new BadInput("QR link is required.");
   }
   if (has("category")) v.category = str(b.category, 60) || "Other";
@@ -87,10 +94,6 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
     v.reviewUrl = str(b.reviewUrl, 500);
     if (v.reviewUrl && !/^https:\/\//.test(v.reviewUrl)) throw new BadInput("Review link must start with https://");
   }
-  if (has("offering")) {
-    v.offering = oneOf(b.offering, CLIENT_OFFERINGS, "qr");
-    if (b.offering !== undefined && b.offering !== v.offering) throw new BadInput("Pick a client service.");
-  }
   if (has("contactName")) v.contactName = str(b.contactName, 100);
   if (has("phone")) v.phone = str(b.phone, 30);
   if (has("email")) v.email = str(b.email, 120);
@@ -102,24 +105,24 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
   if ("active" in b) v.active = Boolean(b.active);
   else if (!partial) v.active = true;
   if ("signupId" in b) v.signupId = str(b.signupId, 60);
-  if (!partial && v.offering !== "replies" && !v.placeId && !v.reviewUrl) {
+  if (!partial && qr && !v.placeId && !v.reviewUrl) {
     throw new BadInput("Add the Google Place ID or the Google review link for the QR.");
   }
   return v;
 }
 
-/** A client's plan decides what they get, so it must be a plan for the client's service. */
-export async function assertPlanFits(offering: ClientOffering, planId: string | undefined) {
+/** A plan is priced for a set of services, so a client's plan must be one for exactly what they take. */
+export async function assertPlanFits(sold: readonly Service[], planId: string | undefined) {
   if (!planId) return;
   const plan = (await listPlans()).find((p) => p.id === planId);
   if (!plan) throw new BadInput("That plan no longer exists. Pick another one.");
-  if (plan.offering !== offering) {
-    throw new BadInput(`${plan.name} is a ${OFFERING_SHORT[plan.offering]} plan. Pick a ${OFFERING_SHORT[offering]} plan.`);
+  if (!sameServices(plan.services, sold)) {
+    throw new BadInput(`${plan.name} is a ${serviceNames(plan.services)} plan. Pick a ${serviceNames(sold)} plan.`);
   }
 }
 
 export function parsePlan(b: Record<string, unknown>, partial = false) {
-  const v: { offering?: (typeof CLIENT_OFFERINGS)[number]; name?: string; priceInr?: number; months?: number; description?: string; features?: string[]; popular?: boolean; active?: boolean } = {};
+  const v: { services?: Service[]; offering?: "qr" | "replies" | "both"; name?: string; priceInr?: number; months?: number; description?: string; features?: string[]; popular?: boolean; active?: boolean } = {};
   const has = (k: string) => !partial || k in b;
   if (has("name")) {
     v.name = str(b.name, 60);
@@ -134,9 +137,11 @@ export function parsePlan(b: Record<string, unknown>, partial = false) {
     if (!(v.months >= 1 && v.months <= 60)) throw new BadInput("Months must be between 1 and 60.");
   }
   if (has("description")) v.description = str(b.description, 300);
-  if (has("offering")) {
-    v.offering = oneOf(b.offering, CLIENT_OFFERINGS, "qr");
-    if (b.offering !== undefined && b.offering !== v.offering) throw new BadInput("Pick what this plan includes.");
+  if (has("services")) {
+    v.services = cleanServices(Array.isArray(b.services) ? b.services : []);
+    if (!v.services.length) throw new BadInput("Pick what this plan includes.");
+    // The website still names plans by its own three choices; plans with Google posts are admin-only for now.
+    v.offering = offeringOf(v.services) ?? "qr";
   }
   if (has("features")) {
     const raw = Array.isArray(b.features) ? b.features.join("\n") : str(b.features, 2000);

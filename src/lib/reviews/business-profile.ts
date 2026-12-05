@@ -135,6 +135,11 @@ export function publishGooglePost(accessToken: string, { accountId, locationId }
   if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
   return googleRequest<{ name?: string; searchUrl?: string; state?: string }>(accessToken, `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/localPosts`, signal, {
     method: "POST",
-    body: JSON.stringify({ languageCode: post.languageCode, topicType: "STANDARD", summary: post.summary, media: [{ mediaFormat: "PHOTO", sourceUrl: post.photoUrl }] }),
+    // A post is a photo with text, a photo alone or text alone: only what it has is sent.
+    body: JSON.stringify({
+      languageCode: post.languageCode, topicType: "STANDARD",
+      ...(post.summary ? { summary: post.summary } : {}),
+      ...(post.photoUrl ? { media: [{ mediaFormat: "PHOTO", sourceUrl: post.photoUrl }] } : {}),
+    }),
   });
 }

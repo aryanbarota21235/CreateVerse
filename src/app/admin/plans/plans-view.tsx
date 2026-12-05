@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import { FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
-import { CLIENT_OFFERINGS, OFFERING_BLURB, OFFERING_SHORT, inr, type ClientOffering, type Plan } from "@/lib/reviews/types";
+import { SERVICES, SERVICE_NAME, cleanServices, inr, sameServices, serviceNames, type Plan, type Service } from "@/lib/reviews/types";
+
+/** The mixes always listed, even with no plans yet; any other mix shows once it has a plan. */
+const USUAL_MIXES: Service[][] = [["qr"], ["replies"], ["posts"], ["qr", "replies"]];
 import { Dialog, DialogButtons, Empty, PageHead, Panel, Problem, Status, TABLE, TD, TH, TR, useAction } from "../ui";
 
 export default function PlansView({ plans, used }: { plans: Plan[]; used: Record<string, number> }) {
-  const [editing, setEditing] = useState<Plan | ClientOffering | null>(null);
+  const [editing, setEditing] = useState<Plan | Service[] | null>(null);
   const { run } = useAction();
 
   async function remove(p: Plan) {
@@ -15,22 +18,26 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
     if (confirm(`Delete the ${p.name} plan?`)) await run(`/api/admin/plans/${p.id}`, "DELETE");
   }
 
+  const mixes = [...USUAL_MIXES];
+  for (const p of plans) if (!mixes.some((m) => sameServices(m, p.services))) mixes.push(cleanServices(p.services));
+
   return (
     <>
       <PageHead
         title="Plans"
-        sub="Each plan is for one service. A client's plan decides what they get. Plans marked live show on the website."
-        actions={<button onClick={() => setEditing("both")} className={PRIMARY}><Plus size={16} /> Add plan</button>}
+        sub="A plan is a price for one service, or for several sold together. Plans marked live show on the website; plans with Google posts stay in the admin for now."
+        actions={<button onClick={() => setEditing(["qr"])} className={PRIMARY}><Plus size={16} /> Add plan</button>}
       />
       <div className="space-y-4">
-        {CLIENT_OFFERINGS.map((offering) => {
-          const list = plans.filter((p) => p.offering === offering);
+        {mixes.map((mix) => {
+          const list = plans.filter((p) => sameServices(p.services, mix));
+          const title = serviceNames(mix);
           return (
-            <Panel key={offering} title={`${OFFERING_SHORT[offering]} plans`} count={list.length}
-              actions={<button onClick={() => setEditing(offering)} className="text-xs font-semibold text-accent-dim hover:underline">Add {OFFERING_SHORT[offering]} plan</button>}>
-              <p className="px-5 pb-3 pt-1 text-xs text-slate-500">{OFFERING_BLURB[offering]}</p>
+            <Panel key={mix.join()} title={`${title} plans`} count={list.length}
+              actions={<button onClick={() => setEditing(mix)} className="text-xs font-semibold text-accent-dim hover:underline">Add {title} plan</button>}>
+              <p className="px-5 pb-3 pt-1 text-xs text-slate-500">{mix.length > 1 ? `One price for ${title} together.` : `For clients who take only ${title}.`}</p>
               {list.length === 0 ? (
-                <Empty icon={Tags} title={`No ${OFFERING_SHORT[offering]} plans yet`} sub="Until you add one, this option is hidden on the website." action={<button onClick={() => setEditing(offering)} className={PRIMARY}><Plus size={16} /> Add plan</button>} />
+                <Empty icon={Tags} title={`No ${title} plans yet`} sub={mix.includes("posts") ? "Without a plan you can still record payments with a typed amount." : "Until you add one, this option is hidden on the website."} action={<button onClick={() => setEditing(mix)} className={PRIMARY}><Plus size={16} /> Add plan</button>} />
               ) : (
                 <div className="overflow-x-auto">
                   <table className={TABLE}>
@@ -56,7 +63,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
                           <td className={`${TD} text-right`}>{p.months}</td>
                           <td className={`${TD} text-right text-slate-500`}>{inr(Math.round(p.priceInr / p.months))}</td>
                           <td className={`${TD} text-right`}>{used[p.id] ?? 0}</td>
-                          <td className={TD}>{p.active ? <Status tone="good">Live</Status> : <Status>Hidden</Status>}</td>
+                          <td className={TD}>{!p.active ? <Status>Hidden</Status> : p.services.includes("posts") ? <Status tone="brand">Admin only</Status> : <Status tone="good">Live</Status>}</td>
                           <td className={TD}>
                             <div className="flex justify-end gap-0.5">
                               <button onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil size={16} /></button>
@@ -73,20 +80,20 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
           );
         })}
       </div>
-      {editing && <PlanDialog plan={typeof editing === "string" ? null : editing} offering={typeof editing === "string" ? editing : editing.offering} used={typeof editing === "string" ? 0 : used[editing.id] ?? 0} onClose={() => setEditing(null)} />}
+      {editing && <PlanDialog plan={Array.isArray(editing) ? null : editing} services={Array.isArray(editing) ? editing : editing.services} used={Array.isArray(editing) ? 0 : used[editing.id] ?? 0} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-const FEATURE_EXAMPLE: Record<ClientOffering, string> = {
-  qr: "1 review QR code\nPrinted counter poster\nReview suggestions in English, Hinglish or Hindi\nMonthly rating report",
+const FEATURE_EXAMPLE: Record<Service, string> = {
+  qr: "1 review QR code\nPrinted counter poster\nReview suggestions in English, Hinglish or Hindi",
   replies: "A reply to every new Google review\nReplies in your language\nYou approve the wording first",
-  both: "1 review QR code and printed poster\nA reply to every new Google review\nReviews and replies in your languages",
+  posts: "8 Google posts a month\nPhoto and text made by our team\nPosted on schedule",
 };
 
-function PlanDialog({ plan, offering, used, onClose }: { plan: Plan | null; offering: ClientOffering; used: number; onClose: () => void }) {
+function PlanDialog({ plan, services, used, onClose }: { plan: Plan | null; services: Service[]; used: number; onClose: () => void }) {
   const [f, setF] = useState({
-    offering,
+    services,
     name: plan?.name ?? "",
     priceInr: plan ? String(plan.priceInr) : "",
     months: plan ? String(plan.months) : "12",
@@ -107,11 +114,24 @@ function PlanDialog({ plan, offering, used, onClose }: { plan: Plan | null; offe
     <Dialog title={plan ? `Edit ${plan.name}` : "Add a plan"} onClose={onClose} onSubmit={save} footer={<DialogButtons onClose={onClose} busy={busy} label={plan ? "Save plan" : "Add plan"} />}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label className={LABEL} htmlFor="p-offering">What the client gets</label>
-          <select id="p-offering" value={f.offering} disabled={used > 0} onChange={(e) => setF({ ...f, offering: e.target.value as ClientOffering })} className={FIELD}>
-            {CLIENT_OFFERINGS.map((o) => <option key={o} value={o}>{OFFERING_SHORT[o]}</option>)}
-          </select>
-          <p className="mt-1 text-xs text-slate-500">{used > 0 ? `${used} client(s) are on this plan, so its service can't change. Add a new plan instead.` : OFFERING_BLURB[f.offering]}</p>
+          <span className={LABEL}>What the client gets</span>
+          <div role="group" aria-label="What the client gets" className="flex flex-wrap gap-x-5 gap-y-2">
+            {SERVICES.map((s) => (
+              <label key={s} className="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" disabled={used > 0} checked={f.services.includes(s)} className="size-4 accent-[#0284C7]"
+                  onChange={(e) => {
+                    const next = cleanServices(e.target.checked ? [...f.services, s] : f.services.filter((x) => x !== s));
+                    if (next.length) setF({ ...f, services: next });
+                  }} />
+                {SERVICE_NAME[s]}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {used > 0 ? `${used} client(s) are on this plan, so its services can't change. Add a new plan instead.`
+              : f.services.includes("posts") ? "Plans with Google posts are for the admin only for now; they are not shown on the website."
+              : "Tick more than one to sell them together at one price."}
+          </p>
         </div>
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor="p-name">Plan name</label>
@@ -131,7 +151,7 @@ function PlanDialog({ plan, offering, used, onClose }: { plan: Plan | null; offe
         </div>
         <div className="sm:col-span-2">
           <label className={LABEL} htmlFor="p-feat">What's included (one per line)</label>
-          <textarea id="p-feat" rows={5} value={f.features} onChange={(e) => setF({ ...f, features: e.target.value })} className={`${FIELD} resize-none`} placeholder={FEATURE_EXAMPLE[f.offering]} />
+          <textarea id="p-feat" rows={5} value={f.features} onChange={(e) => setF({ ...f, features: e.target.value })} className={`${FIELD} resize-none`} placeholder={f.services.map((s) => FEATURE_EXAMPLE[s]).join("\n")} />
         </div>
         <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
           <input type="checkbox" checked={f.popular} onChange={(e) => setF({ ...f, popular: e.target.checked })} className="size-4 accent-[#0284C7]" />
@@ -139,7 +159,7 @@ function PlanDialog({ plan, offering, used, onClose }: { plan: Plan | null; offe
         </label>
         <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
           <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} className="size-4 accent-[#0284C7]" />
-          Show this plan on the public sign-up form
+          {f.services.includes("posts") ? "In use: can be picked for clients (untick to hide it)" : "Show this plan on the public sign-up form"}
         </label>
       </div>
       <Problem message={error} />

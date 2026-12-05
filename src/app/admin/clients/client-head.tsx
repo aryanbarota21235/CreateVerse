@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { ChevronRight, ImagePlus, IndianRupee, LayoutDashboard, MessageSquareReply, QrCode, UserRound } from "lucide-react";
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import { REPLY_STATUS_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
-import { hasReviewQr, hasReviewReplies, subscriptionOf, type ReviewBusiness } from "@/lib/reviews/types";
+import { hasPosts, hasReviewQr, hasReviewReplies, subscriptionOf, type ReviewBusiness } from "@/lib/reviews/types";
 import { Dot, Pill, fmtDate, type Tone } from "../kit";
 import { SUB_TONE, clientPath, subWord } from "./parts";
 
@@ -21,8 +21,8 @@ export default function ClientHead({ b, replyStatus }: { b: ReviewBusiness; repl
   if (hasReviewQr(b)) tabs.push({ href: clientPath(b.id, "qr"), label: "Review QR", icon: QrCode, dot: { tone: SUB_TONE[sub], label: subWord(b) } });
   if (hasReviewReplies(b)) {
     tabs.push({ href: clientPath(b.id, "replies"), label: "Auto-replies", icon: MessageSquareReply, dot: replyStatus && { tone: REPLY_STATUS_TONE[replyStatus], label: replyStatus } });
-    tabs.push({ href: clientPath(b.id, "posts"), label: "Google posts", icon: ImagePlus });
   }
+  if (hasPosts(b)) tabs.push({ href: clientPath(b.id, "posts"), label: "Google posts", icon: ImagePlus });
   tabs.push({ href: clientPath(b.id, "payments"), label: "Payments", icon: IndianRupee }, { href: clientPath(b.id, "details"), label: "Details", icon: UserRound });
   const about = [[b.category, b.city].filter(Boolean).join(", "), b.contactName, b.phone].filter(Boolean);
 

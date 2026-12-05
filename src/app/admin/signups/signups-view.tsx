@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRightCircle, Inbox, MapPin, Phone, X } from "lucide-react";
 import { FIELD, LABEL, PRIMARY, QUIET_SM } from "@/lib/reviews/look";
-import { OFFERING_SHORT, inr, type Plan, type Signup } from "@/lib/reviews/types";
+import { OFFERING_SHORT, inr, type Plan, type Signup, sameServices, servicesOfOffering } from "@/lib/reviews/types";
 import { Dialog, Empty, Panel, Problem, TABLE, TD, TH, TR, fmtDate, useAction } from "../ui";
 import BusinessDialog, { formFrom } from "../clients/business-dialog";
 
@@ -108,9 +108,9 @@ export default function SignupsView({ signups, plans }: { signups: Signup[]; pla
             contactName: converting.contactName,
             phone: converting.phone,
             email: converting.email,
-            offering: converting.offering ?? "qr",
+            sold: servicesOfOffering(converting.offering),
             // An older sign-up's plan is kept only if it is for the service they picked.
-            planId: plans.find((p) => p.id === converting.planId && p.offering === (converting.offering ?? "qr"))?.id ?? "",
+            planId: plans.find((p) => p.id === converting.planId && sameServices(p.services, servicesOfOffering(converting.offering)))?.id ?? "",
           })}
           initialLink={converting.mapsLink}
           plans={plans}

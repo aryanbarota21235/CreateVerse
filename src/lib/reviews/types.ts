@@ -63,6 +63,23 @@ export const OFFERING_BLURB: Record<ClientOffering, string> = {
   both: "More reviews from the QR, and every one of them answered.",
 };
 
+/** What a client can take. Any mix: one, two or all three. */
+export const SERVICES = ["qr", "replies", "posts"] as const;
+export type Service = (typeof SERVICES)[number];
+export const SERVICE_NAME: Record<Service, string> = { qr: "Review QR", replies: "Auto-replies", posts: "Google posts" };
+export const SERVICE_BLURB: Record<Service, string> = {
+  qr: "Counter QR that gets customers posting Google reviews.",
+  replies: "A reply to every new Google review, every day.",
+  posts: "Posts on the Google listing, made and scheduled by us.",
+};
+const OFFERING_SERVICES: Record<ClientOffering, Service[]> = { qr: ["qr"], replies: ["replies"], both: ["qr", "replies"] };
+export const servicesOfOffering = (o: ClientOffering | undefined): Service[] => OFFERING_SERVICES[o ?? "qr"];
+/** In the fixed order, without repeats or unknown names. */
+export const cleanServices = (list: readonly unknown[]): Service[] => SERVICES.filter((s) => list.includes(s));
+/** "Review QR + Auto-replies" */
+export const serviceNames = (list: readonly Service[]) => cleanServices(list).map((s) => SERVICE_NAME[s]).join(" + ") || "No service";
+export const sameServices = (a: readonly Service[], b: readonly Service[]) => cleanServices(a).join() === cleanServices(b).join();
+
 export interface ReviewBusiness {
   id: string;
   slug: string;
@@ -86,8 +103,12 @@ export interface ReviewBusiness {
   placeId: string;
   /** Optional override, e.g. a g.page/r/... short link from Google Business Profile */
   reviewUrl: string;
-  /** Older clients were enrolled in the Review QR service. */
-  offering?: ClientOffering;
+  /**
+   * The services this client has. Records saved before Google posts was a service of its own carry
+   * `offering` (QR, replies or both) instead; the store turns that into `sold` when it reads them.
+   */
+  sold: Service[];
+  /** Set while the client has a service that uses their Google account (Auto-replies or Google posts). */
   replyEnrollmentId?: string;
   active: boolean;
   // --- client & subscription ---
@@ -106,8 +127,12 @@ export interface ReviewBusiness {
 
 export type ReviewBusinessInput = Omit<ReviewBusiness, "id" | "createdAt">;
 
-export const hasReviewQr = (b: Pick<ReviewBusiness, "offering">) => b.offering !== "replies";
-export const hasReviewReplies = (b: Pick<ReviewBusiness, "offering">) => b.offering === "replies" || b.offering === "both";
+type Sold = Pick<ReviewBusiness, "sold">;
+export const hasReviewQr = (b: Sold) => b.sold.includes("qr");
+export const hasReviewReplies = (b: Sold) => b.sold.includes("replies");
+export const hasPosts = (b: Sold) => b.sold.includes("posts");
+/** Auto-replies and Google posts both work through the client's own Google account and listing. */
+export const usesGoogle = (b: Sold) => hasReviewReplies(b) || hasPosts(b);
 
 export interface ReviewEvent {
   id: string;
@@ -120,7 +145,9 @@ export interface ReviewEvent {
 export interface Plan {
   id: string;
   createdAt: string;
-  /** What the client gets on this plan. Plans saved before services existed are Review QR plans. */
+  /** The services this plan covers: one, or several sold together at one price. */
+  services: Service[];
+  /** The website's name for the same thing. Plans with Google posts are not on the website yet. */
   offering: ClientOffering;
   name: string;
   priceInr: number;
@@ -205,7 +232,7 @@ export function subscriptionOf(b: Pick<ReviewBusiness, "active" | "paidUntil">, 
 export const isLive = (b: Pick<ReviewBusiness, "active" | "paidUntil">) =>
   ["Active", "Expiring"].includes(subscriptionOf(b));
 
-/** Google auto-replies run only while a payment covers today. "Pause QR" does not stop them. */
+/** Auto-replies and Google posts run only while a payment covers today. "Pause QR" does not stop them. */
 export const isPaidUp = (b: Pick<ReviewBusiness, "paidUntil">, today = todayIST()) => Boolean(b.paidUntil) && b.paidUntil >= today;
 
 /** Adds whole months to a "YYYY-MM-DD" date, returning the day before (a 1-month plan from 1 Jan runs to 31 Jan). */

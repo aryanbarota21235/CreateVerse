@@ -4,7 +4,10 @@ import {
   addMonths,
   hasReviewQr,
   hasReviewReplies,
+  servicesOfOffering,
   todayIST,
+  usesGoogle,
+  type ClientOffering,
   type Payment,
   type ReviewBusiness,
   type ReviewBusinessInput,
@@ -24,7 +27,7 @@ const DEFAULTS: Omit<ReviewBusinessInput, "slug" | "name"> = {
   languages: ["English"],
   placeId: "",
   reviewUrl: "",
-  offering: "qr",
+  sold: ["qr"],
   active: true,
   contactName: "",
   phone: "",
@@ -40,6 +43,8 @@ const normalize = (b: ReviewBusiness): ReviewBusiness => {
   // Records saved before multi-language support had a single `language`.
   const legacy = (b as unknown as { language?: string }).language;
   if (!b.languages?.length) n.languages = [legacy || "English"];
+  // Records saved before Google posts was its own service name one "offering": QR, replies or both.
+  if (!b.sold?.length) n.sold = servicesOfOffering((b as unknown as { offering?: ClientOffering }).offering);
   return n;
 };
 
@@ -71,18 +76,21 @@ export async function getBusinessByOldSlug(slug: string): Promise<ReviewBusiness
 
 export async function createBusiness(input: Partial<ReviewBusinessInput> & { slug: string; name: string }) {
   await assertSlugFree(input.slug);
-  const replyEnrollmentId = hasReviewReplies(input) ? randomUUID() : undefined;
+  const replyEnrollmentId = usesGoogle({ sold: input.sold ?? DEFAULTS.sold }) ? randomUUID() : undefined;
   return normalize(await db.insert<ReviewBusiness>("businesses", { ...DEFAULTS, ...input, replyEnrollmentId }));
 }
 
 export async function updateBusiness(id: string, patch: Partial<ReviewBusinessInput>) {
-  const current = await db.get<ReviewBusiness>("businesses", id);
-  if (!current) return null;
+  const stored = await db.get<ReviewBusiness>("businesses", id);
+  if (!stored) return null;
+  const current = normalize(stored);
   const next = { ...current, ...patch };
-  if (hasReviewQr(next) && !next.placeId && !next.reviewUrl && (patch.offering !== undefined || patch.placeId !== undefined || patch.reviewUrl !== undefined)) {
+  if (hasReviewQr(next) && !next.placeId && !next.reviewUrl && (patch.sold !== undefined || patch.placeId !== undefined || patch.reviewUrl !== undefined)) {
     throw new Error("Add the Google Place ID or the Google review link for the QR.");
   }
-  if (hasReviewReplies(current) !== hasReviewReplies(next)) {
+  // The Google connection belongs to one stretch of using Google: a new one starts when a client
+  // comes (back) to Auto-replies or Google posts, and it ends when they have neither.
+  if (usesGoogle(current) !== usesGoogle(next)) {
     patch = { ...patch, replyEnrollmentId: randomUUID() };
   }
   if (patch.slug) {
@@ -93,16 +101,27 @@ export async function updateBusiness(id: string, patch: Partial<ReviewBusinessIn
     }
   }
   const b = await db.update<ReviewBusiness>("businesses", id, patch);
-  if (b && current.replyEnrollmentId && !hasReviewReplies(b) && hasReviewReplies(current)) {
-    // Replies dropped: remove the client's Google access and stop replies, but keep the reply wording they
-    // chose, so it is still there if they come back. The listing and their approval are cleared: coming back
-    // means connecting Google and agreeing again.
-    await db.remove("google-reply-connections", id, { field: "enrollmentId", value: current.replyEnrollmentId });
+  const droppedReplies = hasReviewReplies(current) && !hasReviewReplies(next);
+  const leftGoogle = usesGoogle(current) && !usesGoogle(next);
+  if (b && current.replyEnrollmentId && (droppedReplies || leftGoogle)) {
     const settings = await db.get<db.Doc & { enrollmentId?: string }>("google-reply-settings", id);
-    if (settings?.enrollmentId === current.replyEnrollmentId) {
+    const mine = settings?.enrollmentId === current.replyEnrollmentId;
+    if (leftGoogle) {
+      // Nothing uses Google any more: remove the client's Google access and stop replies, but keep the reply
+      // wording they chose, so it is still there if they come back. The listing and their approval are
+      // cleared: coming back means connecting Google and agreeing again.
+      await db.remove("google-reply-connections", id, { field: "enrollmentId", value: current.replyEnrollmentId });
+      if (mine) {
+        await db.update("google-reply-settings", id, {
+          accountId: "", locationId: "", enabledSince: null, approvalAt: null, approvedRatings: null, checkedThrough: null,
+          leaseUntil: null, googleConnectionVersion: null, lastError: null, version: randomUUID(),
+        } as never);
+      }
+    } else if (mine) {
+      // Replies dropped but Google posts stay: replies stop and the client's approval is cleared, while
+      // the Google connection and the chosen listing are kept for the posts.
       await db.update("google-reply-settings", id, {
-        accountId: "", locationId: "", enabledSince: null, approvalAt: null, approvedRatings: null, checkedThrough: null,
-        leaseUntil: null, googleConnectionVersion: null, lastError: null, version: randomUUID(),
+        enabledSince: null, approvalAt: null, approvedRatings: null, checkedThrough: null, leaseUntil: null, lastError: null, version: randomUUID(),
       } as never);
     }
   }

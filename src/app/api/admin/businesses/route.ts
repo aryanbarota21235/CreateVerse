@@ -9,7 +9,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   return adminRoute(async () => {
     const v = parseBusiness(await body(req)) as ReviewBusinessInput;
-    await assertPlanFits(v.offering ?? "qr", v.planId);
+    await assertPlanFits(v.sold, v.planId);
     const business = await createBusiness(v);
     after(() => warmPools(business));
     return { business };

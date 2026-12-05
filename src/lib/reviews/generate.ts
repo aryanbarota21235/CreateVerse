@@ -5,7 +5,7 @@ import { templateReviews } from "./templates";
 import { FAMILY_OF, libraryReviews } from "./library";
 import { librarySets } from "@/lib/review-library";
 import { getCategory, keywordsFor } from "@/lib/categories";
-import type { ReviewBusiness } from "./types";
+import { hasReviewQr, type ReviewBusiness } from "./types";
 
 /*
  * Review suggestions, saved per business, star rating and language ("pools").
@@ -422,7 +422,7 @@ export async function savedPools(raw: ReviewBusiness): Promise<Record<string, Re
 
 /** Writes any missing or outdated pools for the main language, one rating at a time. */
 export async function warmPools(raw: ReviewBusiness): Promise<void> {
-  if (raw.offering === "replies") return;
+  if (!hasReviewQr(raw)) return;
   const b = await withCategory(raw);
   // One after another: free AI plans limit tokens per minute, and five at once trips that limit.
   for (const r of [5, 4, 3, 2, 1]) await poolFor(b, r, b.languages[0]).catch(() => null);

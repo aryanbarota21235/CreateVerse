@@ -12,7 +12,7 @@ export const SUB_TONE: Record<Subscription, Tone> = { Active: "good", Expiring: 
 export const SUB_WORD: Record<Subscription, string> = { Active: "Live", Expiring: "Renew soon", Expired: "Expired", Unpaid: "Not paid", Paused: "Paused" };
 
 /** The payment word for a client: "Live" is about the QR page, so clients without a QR read "Paid". */
-export function subWord(b: Pick<ReviewBusiness, "offering" | "active" | "paidUntil">) {
+export function subWord(b: Pick<ReviewBusiness, "sold" | "active" | "paidUntil">) {
   const sub = subscriptionOf(b);
   return hasReviewQr(b) || sub !== "Active" ? SUB_WORD[sub] : "Paid";
 }
@@ -68,7 +68,7 @@ export function ServiceNotTaken({ id, service }: { id: string; service: string }
   return (
     <section className={`${CARD} px-6 py-10 text-center`}>
       <p className="font-semibold text-[#102A43]">This client has not taken {service}.</p>
-      <p className="mt-1 text-sm text-slate-500">Add it from Payments, under “Change service or plan”.</p>
+      <p className="mt-1 text-sm text-slate-500">Add it from Payments, under “Change services or plan”.</p>
       <Link href={clientPath(id, "payments")} className={`${OUTLINE} mt-4`}>Open Payments</Link>
     </section>
   );

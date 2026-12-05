@@ -6,7 +6,7 @@ import { agencyGoogleConfigured, getGoogleReview, googleAccessToken, GoogleReque
 import { getClientConnection, listClientConnectionVersions, refreshTokenFor } from "./google-connections";
 import { aiReplyInTemplate, defaultTemplates, fillName, firstName, fullTemplate, replyStatus, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type ReplyRating, type ReplySettingsView, type ReplyTemplates } from "./replies-types";
 import { getBusiness } from "./store";
-import { hasReviewReplies, isPaidUp, type ReviewBusiness } from "./types";
+import { hasReviewReplies, isPaidUp, usesGoogle, type ReviewBusiness } from "./types";
 
 const COLLECTION = "google-reply-settings";
 const LEASE_MS = 90_000;
@@ -44,9 +44,12 @@ const defaults: ReplySettingsView = {
 function publicSettings(business: ReviewBusiness, settings: Omit<ReplySettings, "id" | "createdAt" | "version"> | null, connectionVersion?: string): ReplySettingsView {
   if (!settings) return { ...defaults, templates: defaultTemplates(business.name) };
   const { accountId, locationId, mode, tone, approvalAt, lastCheckAt, lastPosted, lastError } = settings;
-  const current = hasReviewReplies(business) && settings.enrollmentId === business.replyEnrollmentId && settings.googleConnectionVersion === connectionVersion;
-  const approved = current && settings.approvedRatings === "all" && Boolean(approvalAt);
-  const needsRatingApproval = current && Boolean(settings.enabledSince) && settings.approvedRatings !== "all";
+  // The connection and the chosen listing serve Auto-replies and Google posts alike; replies themselves
+  // are only ever on for a client who has Auto-replies.
+  const current = usesGoogle(business) && settings.enrollmentId === business.replyEnrollmentId && settings.googleConnectionVersion === connectionVersion;
+  const replies = current && hasReviewReplies(business);
+  const approved = replies && settings.approvedRatings === "all" && Boolean(approvalAt);
+  const needsRatingApproval = replies && Boolean(settings.enabledSince) && settings.approvedRatings !== "all";
   return {
     accountId: current ? accountId : "", locationId: current ? locationId : "", mode, tone, lastCheckAt, lastPosted, lastError, needsRatingApproval,
     approvalAt: approved ? approvalAt : null,
@@ -73,7 +76,8 @@ function writeSettings(settings: Omit<ReplySettings, "id" | "createdAt" | "versi
 }
 
 export async function configureReplies(business: ReviewBusiness, input: Record<string, unknown>) {
-  if (!hasReviewReplies(business) || !business.replyEnrollmentId) throw new BadInput("Add Google replies to this client's services first.");
+  if (!usesGoogle(business) || !business.replyEnrollmentId) throw new BadInput("Add Auto-replies or Google posts to this client's services first.");
+  if (input.enabled === true && !hasReviewReplies(business)) throw new BadInput("This client does not have Auto-replies. Add the service first.");
   const [current, connection] = await Promise.all([db.get<ReplySettings>(COLLECTION, business.id), getClientConnection(business)]);
   const view = publicSettings(business, current, connection?.version);
   const { accountId, locationId, mode, enabled, confirmed } = input;

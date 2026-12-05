@@ -2,14 +2,14 @@ import { adminRoute, BadInput } from "@/lib/admin-api";
 import { googleAccessToken, listGoogleProfiles } from "@/lib/reviews/business-profile";
 import { createGoogleInvite, getClientConnection, refreshTokenFor, saveClientConnection } from "@/lib/reviews/google-connections";
 import { getBusiness } from "@/lib/reviews/store";
-import { hasReviewReplies } from "@/lib/reviews/types";
+import { usesGoogle } from "@/lib/reviews/types";
 
 export const maxDuration = 60;
 type Context = { params: Promise<{ id: string }> };
 
 async function client(context: Context) {
   const business = await getBusiness((await context.params).id);
-  if (!business || !hasReviewReplies(business)) throw new BadInput("Google replies are unavailable for this client.");
+  if (!business || !usesGoogle(business)) throw new BadInput("This client has no service that uses Google.");
   return business;
 }
 

@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, ImagePlus, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
+import { ExternalLink, ImagePlus, Pencil, Send, Sparkles, Trash2, Type } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
-import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_TEXT_LENGTH, type GooglePost, type LibraryPhoto } from "@/lib/reviews/posts-types";
-import { todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
+import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_KINDS, POST_KIND_NAME, POST_TEXT_LENGTH, postKind, type GooglePost, type LibraryPhoto, type PostKind } from "@/lib/reviews/posts-types";
+import { hasReviewReplies, todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Pill, Problem, useAction } from "../ui";
 import { OUTLINE, ServiceStrip, clientPath } from "./parts";
+import ReplySettings from "./reply-settings";
 
 type Data = { posts: GooglePost[]; library: LibraryPhoto[]; ready: boolean; aiConfigured: boolean; paidUp: boolean };
 type Tab = "ai" | "one" | "photos";
@@ -55,6 +56,8 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<Tab>("ai");
+  const [showGoogle, setShowGoogle] = useState(false);
+  const withReplies = hasReviewReplies(business);
   const [note, setNote] = useState("");
   // Make with AI
   const [count, setCount] = useState("5");
@@ -63,6 +66,9 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
   const [about, setAbout] = useState("");
   const [making, setMaking] = useState(false);
   // Write one
+  const [kind, setKind] = useState<PostKind>("photo-text");
+  const wantsPhoto = kind !== "text";
+  const wantsText = kind !== "photo";
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [photoNote, setPhotoNote] = useState("");
   const [text, setText] = useState("");
@@ -123,9 +129,12 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
 
   async function scheduleOne(event: React.FormEvent) {
     event.preventDefault();
-    if (!photo || !text.trim()) return;
+    if ((wantsPhoto && !photo) || (wantsText && !text.trim())) return;
     setNote("");
-    const result = await run(url, "POST", { text, date, photo: photo.full, thumb: photo.thumb, writtenBy: byAi ? "ai" : "admin" });
+    const result = await run(url, "POST", {
+      date, text: wantsText ? text : "", writtenBy: wantsText && byAi ? "ai" : "admin",
+      ...(wantsPhoto && photo ? { photo: photo.full, thumb: photo.thumb } : {}),
+    });
     if (!result) return;
     setPhoto(null);
     setText("");
@@ -207,12 +216,24 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
     <>
       <ServiceStrip icon={ImagePlus} title="Google posts" b={business} plan={plan}
         status={<Pill tone={failed ? "bad" : scheduled ? "good" : "plain"}>{failed ? `${failed} failed` : scheduled ? `${scheduled} scheduled` : "Nothing scheduled"}</Pill>} />
-      {!data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the location first, in <Link href={clientPath(business.id, "replies")} className="font-semibold underline">Auto-replies, Settings</Link>. You can prepare posts now; they go out once Google is connected.</p>}
+      {withReplies
+        ? !data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the location first, in <Link href={clientPath(business.id, "replies")} className="font-semibold underline">Auto-replies, Settings</Link>. You can prepare posts now; they go out once Google is connected.</p>
+        : (
+          <section className={`${CARD} p-5`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="min-w-0 flex-1 text-base font-semibold tracking-tight text-[#102A43]">Google connection</h2>
+              <Pill tone={data.ready ? "good" : "warn"}>{data.ready ? "Connected, listing chosen" : "Needs setting up"}</Pill>
+              {data.ready && <button type="button" className={OUTLINE} aria-expanded={showGoogle} onClick={() => setShowGoogle((v) => !v)}>{showGoogle ? "Hide" : "Change"}</button>}
+            </div>
+            {!data.ready && <p className="mt-1 text-sm text-slate-600">Posts go out on the client’s own Google listing. Connect their Google account and choose the listing; you can prepare posts meanwhile.</p>}
+            {(!data.ready || showGoogle) && <div className="mt-3"><ReplySettings business={business} connectionOnly onSaved={load} /></div>}
+          </section>
+        )}
       {data.ready && !data.paidUp && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">No payment covers today. Posts wait until a <Link href={clientPath(business.id, "payments")} className="font-semibold underline">payment is recorded</Link>.</p>}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
       <div className="lg:order-2">
-      <p className="text-[13px] text-slate-500">A post is a photo with a short text on the client’s Google listing. Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
+      <p className="text-[13px] text-slate-500">A post on the client’s Google listing can be a photo with text, a photo only or text only. Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
       <div role="tablist" aria-label="Add posts" className="mt-3 flex gap-1 rounded-xl bg-white p-1 ring-1 ring-[#102A43]/[0.08]">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
@@ -265,6 +286,18 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
         <form onSubmit={scheduleOne} className={`${CARD} mt-3`}>
           <fieldset disabled={busy} className="space-y-3">
             <div>
+              <span className={LABEL}>Kind of post</span>
+              <div role="radiogroup" aria-label="Kind of post" className="flex flex-wrap gap-1.5">
+                {POST_KINDS.map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                    className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-accent bg-sky-50 text-accent-dim" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
+                    {POST_KIND_NAME[k]}
+                  </button>
+                ))}
+              </div>
+              {kind === "photo" && <p className="mt-1 text-xs text-amber-800">Google may refuse a post with no text. If it does, the post shows as failed and you can add a line of text.</p>}
+            </div>
+            {wantsPhoto && <div>
               <span className={LABEL}>Photo</span>
               <div className="flex flex-wrap items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -273,8 +306,8 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
                 <label htmlFor="post-photo" className={`${OUTLINE} cursor-pointer`}><ImagePlus size={15} /> {photo ? "Change photo" : "Choose photo"}</label>
               </div>
               {photoNote && <p className="mt-1 text-xs font-medium text-rose-700">{photoNote}</p>}
-            </div>
-            <div>
+            </div>}
+            {wantsText && <><div>
               <label htmlFor="post-text" className={LABEL}>Post text</label>
               <textarea id="post-text" rows={5} className={FIELD} maxLength={POST_TEXT_LENGTH} value={text} placeholder="Write it yourself, or let AI draft it below and then edit."
                 onChange={(e) => { setText(e.target.value); if (!e.target.value) setByAi(false); }} />
@@ -286,13 +319,13 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
                 <input id="post-ai-note" className={`${FIELD} min-w-48 flex-1`} maxLength={300} disabled={!data.aiConfigured} value={aiNote} onChange={(e) => setAiNote(e.target.value)} placeholder="What is the post about? e.g. new Diwali sweets box" />
                 <button type="button" className={OUTLINE} disabled={!data.aiConfigured || drafting} onClick={draft}><Sparkles size={15} /> {drafting ? "Writing…" : text ? "Write again with AI" : "Write with AI"}</button>
               </div>
-            </div>
+            </div></>}
             <div className="flex flex-wrap items-end gap-3">
               <div>
                 <label htmlFor="post-date" className={LABEL}>Post on</label>
                 <input id="post-date" type="date" required className={FIELD} min={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} />
               </div>
-              <button className={PRIMARY} disabled={busy || !photo || !text.trim() || !date}>{busy && !drafting ? "Saving…" : "Schedule post"}</button>
+              <button className={PRIMARY} disabled={busy || (wantsPhoto && !photo) || (wantsText && !text.trim()) || !date}>{busy && !drafting ? "Saving…" : "Schedule post"}</button>
             </div>
           </fieldset>
         </form>
@@ -360,26 +393,29 @@ function PostList({ title, empty, posts, children, editing, setEditing, onSave, 
             const edit = editing?.id === post.id ? editing : null;
             return (
               <li key={post.id} className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-[#102A43]/[0.08]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={post.thumb} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-slate-200" />
+                {post.thumb
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={post.thumb} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-slate-200" />
+                  : <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-400 ring-1 ring-slate-200"><Type size={22} /></span>}
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className={`rounded-full px-2 py-px font-semibold ${STATUS[post.status].tone}`}>{STATUS[post.status].label}</span>
                     {post.status === "posted" && post.postedAt ? `on ${day(post.postedAt)}` : `for ${day(post.date)}`}
-                    <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{post.writtenBy === "ai" ? "AI text" : "Written by you"}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{POST_KIND_NAME[postKind(post)]}</span>
+                    {post.text && <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{post.writtenBy === "ai" ? "AI text" : "Written by you"}</span>}
                   </p>
                   {edit && setEditing ? (
                     <div className="mt-2 space-y-2">
                       <textarea aria-label="Post text" rows={5} className={FIELD} maxLength={POST_TEXT_LENGTH} value={edit.text} onChange={(e) => setEditing({ ...edit, text: e.target.value })} />
                       <div className="flex flex-wrap items-center gap-2">
                         <input aria-label="Post on" type="date" className={`${FIELD} w-auto`} min={todayIST()} value={edit.date} onChange={(e) => setEditing({ ...edit, date: e.target.value })} />
-                        <button type="button" className={`${PRIMARY} h-9`} disabled={busy || !edit.text.trim() || !edit.date} onClick={onSave}>Save</button>
+                        <button type="button" className={`${PRIMARY} h-9`} disabled={busy || (!edit.text.trim() && !post.thumb) || !edit.date} onClick={onSave}>Save</button>
                         <button type="button" className={`${PLAIN} h-9`} onClick={() => setEditing(null)}>Cancel</button>
                       </div>
                     </div>
                   ) : (
                     <>
-                      <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{post.text}</p>
+                      {post.text ? <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{post.text}</p> : <p className="mt-1 text-sm italic text-slate-400">No text, photo only.</p>}
                       {post.error && <p className="mt-1 text-xs font-medium text-rose-700">{post.error}</p>}
                       <div className="mt-2 flex flex-wrap items-center gap-2">{children(post)}</div>
                     </>

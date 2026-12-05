@@ -36,8 +36,12 @@ function Step({ n, title, done, locked, lockedText, children }: { n: number; tit
   );
 }
 
-/** The four setup steps for a client's Google auto-replies, and the button that checks for new reviews now. */
-export default function ReplySettings({ business }: { business: ReviewBusiness }) {
+/**
+ * The four setup steps for a client's Google auto-replies, and the button that checks for new reviews now.
+ * `connectionOnly` shows just the first two (connect Google, choose the listing), for a client who has
+ * Google posts without Auto-replies.
+ */
+export default function ReplySettings({ business, connectionOnly = false, onSaved }: { business: ReviewBusiness; connectionOnly?: boolean; onSaved?: () => void }) {
   const url = `/api/admin/businesses/${business.id}/replies`;
   const [setup, setSetup] = useState<Setup | null>(null);
   const [draft, setDraft] = useState<Rule | null>(null);
@@ -148,7 +152,8 @@ export default function ReplySettings({ business }: { business: ReviewBusiness }
       setSetup((previous) => previous && { ...previous, settings });
       setDraft(settings);
       setConfirmed(false);
-      setNote(settings.enabled ? (setup?.paidUp ? "Auto-replies are on. New reviews get a reply at the next daily check (about 10 a.m.)." : "Saved. Auto-replies start once a payment is recorded.") : "Reply settings saved. Auto-replies are off.");
+      onSaved?.();
+      setNote(connectionOnly ? (settings.locationId ? "Listing saved. Posts go out on this listing." : "Saved. No listing is chosen.") : settings.enabled ? (setup?.paidUp ? "Auto-replies are on. New reviews get a reply at the next daily check (about 10 a.m.)." : "Saved. Auto-replies start once a payment is recorded.") : "Reply settings saved. Auto-replies are off.");
     }
   }
 
@@ -188,10 +193,11 @@ export default function ReplySettings({ business }: { business: ReviewBusiness }
   }
 
   async function disconnect() {
-    if (!confirm("Disconnect this client’s Google account? Auto-replies stop until they connect again.")) return;
+    if (!confirm(`Disconnect this client’s Google account? ${connectionOnly ? "Posts" : "Auto-replies and posts"} stop until they connect again.`)) return;
     if (await run(`${url}/connection`, "DELETE")) {
       refreshConnection();
-      setNote("Google account disconnected. Auto-replies are off.");
+      onSaved?.();
+      setNote(connectionOnly ? "Google account disconnected. Posts wait until it is connected again." : "Google account disconnected. Auto-replies are off.");
     }
   }
 
@@ -202,9 +208,11 @@ export default function ReplySettings({ business }: { business: ReviewBusiness }
 
   return (
     <form onSubmit={save}>
-      <p className="mb-3 text-sm text-slate-600">
-        Status: <span className="font-semibold text-[#102A43]">{status}</span>. Replies go out once a day, at about 10 a.m., to new reviews that have no reply yet.
-      </p>
+      {!connectionOnly && (
+        <p className="mb-3 text-sm text-slate-600">
+          Status: <span className="font-semibold text-[#102A43]">{status}</span>. Replies go out once a day, at about 10 a.m., to new reviews that have no reply yet.
+        </p>
+      )}
 
       {missing.length > 0 && (
         <div className="mb-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
@@ -270,6 +278,7 @@ export default function ReplySettings({ business }: { business: ReviewBusiness }
           {profiles?.length === 0 && <p className="text-xs text-amber-800">This Google account doesn’t manage any listing. Ask the client to connect the account that does (Disconnect, then send a new link).</p>}
         </Step>
 
+        {!connectionOnly && <>
         <Step n={3} title="Write the replies" done={connected && located && !aiBlocked} locked={!connected || !located} lockedText="Available once a location is chosen.">
           <div>
             <label htmlFor="reply-mode" className={LABEL}>How replies are written</label>
@@ -326,18 +335,21 @@ export default function ReplySettings({ business }: { business: ReviewBusiness }
           </label>
           <p className="text-xs text-slate-500">Press <b>Save reply settings</b> below to apply.</p>
         </Step>
+        </>}
       </fieldset>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" className={OUTLINE} disabled={!saved.enabled || !setup.paidUp || dirty || busy} onClick={checkNow}>Check for new reviews now</button>
-        <a className={PLAIN} href="https://business.google.com/reviews" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open Google reviews</a>
+        {!connectionOnly && <>
+          <button type="button" className={OUTLINE} disabled={!saved.enabled || !setup.paidUp || dirty || busy} onClick={checkNow}>Check for new reviews now</button>
+          <a className={PLAIN} href="https://business.google.com/reviews" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open Google reviews</a>
+        </>}
         <span className="flex-1" />
         {dirty && <button type="button" className={PLAIN} disabled={busy} onClick={() => { setDraft(saved); setConfirmed(false); setNote(""); }}>Discard changes</button>}
-        <button className={PRIMARY} disabled={busy || !dirty || (needsApproval && !confirmed) || aiBlocked}>{busy ? "Saving…" : "Save reply settings"}</button>
+        <button className={PRIMARY} disabled={busy || !dirty || (needsApproval && !confirmed) || aiBlocked}>{busy ? "Saving…" : connectionOnly ? "Save listing" : "Save reply settings"}</button>
       </div>
-      {saved.lastCheckAt && <p className="mt-2 text-xs text-slate-500">Last check {new Date(saved.lastCheckAt).toLocaleString("en-IN")} · {saved.lastPosted} {saved.lastPosted === 1 ? "reply" : "replies"} posted</p>}
+      {!connectionOnly && saved.lastCheckAt && <p className="mt-2 text-xs text-slate-500">Last check {new Date(saved.lastCheckAt).toLocaleString("en-IN")} · {saved.lastPosted} {saved.lastPosted === 1 ? "reply" : "replies"} posted</p>}
       {note && <p role="status" className="mt-2 text-sm font-medium text-emerald-800">{note}</p>}
-      <Problem message={error || loadError || saved.lastError || undefined} />
+      <Problem message={error || loadError || (connectionOnly ? undefined : saved.lastError) || undefined} />
     </form>
   );
 }

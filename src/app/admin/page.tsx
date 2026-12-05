@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Inbox, Store, AlarmClock, IndianRupee, MessageSquareText } from "lucide-react";
 import { listEnquiries, listPlans, listSignups } from "@/lib/admin-data";
 import { listBusinesses, listPayments } from "@/lib/reviews/store";
-import { OFFERING_SHORT, hasReviewQr, inr, subscriptionOf, todayIST } from "@/lib/reviews/types";
+import { OFFERING_SHORT, hasReviewQr, serviceNames, inr, subscriptionOf, todayIST } from "@/lib/reviews/types";
 import { replyStatusByBusiness } from "@/lib/reviews/auto-replies";
 import { REPLY_STATUS_TONE } from "@/lib/reviews/replies-types";
 import { PageHead, Panel, Pill, Tile, TABLE, TD, TH, TR, fmtDate } from "./kit";
@@ -101,7 +101,7 @@ export default async function Overview() {
                 {replyTodo.slice(0, 8).map((b) => (
                   <tr key={b.id} className={TR}>
                     <td className={TD}><Link href={`/admin/clients/${b.id}/replies`} className="font-semibold text-slate-900 hover:text-accent-dim hover:underline">{b.name}</Link><div className="text-xs text-slate-500">{b.phone || b.city}</div></td>
-                    <td className={`${TD} whitespace-nowrap`}>{OFFERING_SHORT[b.offering ?? "qr"]}</td>
+                    <td className={`${TD} whitespace-nowrap`}>{serviceNames(b.sold)}</td>
                     <td className={TD}><Pill tone={REPLY_STATUS_TONE[replyStatuses[b.id]]}>{replyStatuses[b.id]}</Pill></td>
                   </tr>
                 ))}

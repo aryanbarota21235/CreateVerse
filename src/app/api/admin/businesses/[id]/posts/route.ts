@@ -2,13 +2,13 @@ import { adminRoute, BadInput, body } from "@/lib/admin-api";
 import { replySettingsFor } from "@/lib/reviews/auto-replies";
 import { captionAiConfigured, createPost, listLibrary, listPosts } from "@/lib/reviews/google-posts";
 import { getBusiness } from "@/lib/reviews/store";
-import { hasReviewReplies, isPaidUp } from "@/lib/reviews/types";
+import { hasPosts, isPaidUp } from "@/lib/reviews/types";
 
 type Context = { params: Promise<{ id: string }> };
 
 async function postClient({ params }: Context) {
   const business = await getBusiness((await params).id);
-  if (!business || !hasReviewReplies(business)) throw new BadInput("Google posts need the client's Google connection (Auto-replies service).");
+  if (!business || !hasPosts(business)) throw new BadInput("This client does not have Google posts. Add the service first.");
   return business;
 }
 

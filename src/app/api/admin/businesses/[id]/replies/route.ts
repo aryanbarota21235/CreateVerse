@@ -3,14 +3,14 @@ import { replyProvider } from "@/lib/reviews/ai";
 import { configureReplies, replySettingsFor, runAutoReplies } from "@/lib/reviews/auto-replies";
 import { clientGoogleConfigured, getClientConnection, hasClientGoogleAccess } from "@/lib/reviews/google-connections";
 import { getBusiness } from "@/lib/reviews/store";
-import { hasReviewReplies, isPaidUp } from "@/lib/reviews/types";
+import { hasReviewReplies, isPaidUp, usesGoogle } from "@/lib/reviews/types";
 
 export const maxDuration = 60;
 type Context = { params: Promise<{ id: string }> };
 
 async function replyClient({ params }: Context) {
   const business = await getBusiness((await params).id);
-  if (!business || !hasReviewReplies(business)) throw new BadInput("Google replies are unavailable for this client.");
+  if (!business || !usesGoogle(business)) throw new BadInput("This client has no service that uses Google.");
   return business;
 }
 
@@ -36,6 +36,7 @@ export async function GET(_req: Request, context: Context) {
       aiConfigured: Boolean(replyProvider()),
       missingServerSettings: missingServerSettings(),
       paidUp: isPaidUp(business),
+      hasReplies: hasReviewReplies(business),
     };
   });
 }
@@ -50,6 +51,7 @@ export async function PATCH(req: Request, context: Context) {
 export async function POST(_req: Request, context: Context) {
   return adminRoute(async () => {
     const business = await replyClient(context);
+    if (!hasReviewReplies(business)) throw new BadInput("This client does not have Auto-replies.");
     if (!(await replySettingsFor(business)).enabled) throw new BadInput("Turn on auto-replies before running a check.");
     if (!isPaidUp(business)) throw new BadInput("Record a payment first. Auto-replies run only while the client is paid up.");
     const result = await runAutoReplies(business);

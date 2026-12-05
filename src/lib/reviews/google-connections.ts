@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 import * as db from "@/lib/db";
 import { site } from "@/lib/site";
 import { agencyGoogleConfigured, googleOAuthConfigured } from "./business-profile";
-import { hasReviewReplies, type ReviewBusiness } from "./types";
+import { usesGoogle, type ReviewBusiness } from "./types";
 
 export const GOOGLE_SCOPE = "https://www.googleapis.com/auth/business.manage";
 export const GOOGLE_CONNECT_COOKIE = "cv_google_connect";
@@ -107,7 +107,7 @@ export function googleAuthorization(invite: string) {
 }
 
 export async function assertGoogleInvite(business: ReviewBusiness | null, invite: Invite) {
-  if (!business || business.id !== invite.businessId || business.replyEnrollmentId !== invite.enrollmentId || !hasReviewReplies(business)) {
+  if (!business || business.id !== invite.businessId || business.replyEnrollmentId !== invite.enrollmentId || !usesGoogle(business)) {
     throw new Error("This client's Google connection is unavailable.");
   }
   if (((await getClientConnection(business))?.version ?? null) !== invite.version) {

@@ -7,7 +7,7 @@ import { googleAccessToken, GoogleRequestError, publishGooglePost } from "./busi
 import { getClientConnection, refreshTokenFor } from "./google-connections";
 import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, MAX_WAITING_POSTS, POST_GAPS, POST_TEXT_LENGTH, type GooglePost, type LibraryPhoto } from "./posts-types";
 import { getBusiness } from "./store";
-import { hasReviewReplies, isPaidUp, todayIST, type ReviewBusiness } from "./types";
+import { hasPosts, isPaidUp, todayIST, type ReviewBusiness } from "./types";
 
 const POSTS = "google-posts";
 const PHOTOS = "google-post-photos";
@@ -40,9 +40,10 @@ function jpegFrom(dataUrl: unknown, maxBytes: number, what: string) {
   return { base64: match[1], bytes: bytes.length };
 }
 
-function postText(value: unknown) {
+/** `optional` for a photo-only post, which has no text. */
+function postText(value: unknown, optional = false) {
   const text = typeof value === "string" ? value.trim() : "";
-  if (!text) throw new BadInput("Write the post text.");
+  if (!text && !optional) throw new BadInput("Write the post text.");
   if (text.length > POST_TEXT_LENGTH) throw new BadInput(`Keep the post under ${POST_TEXT_LENGTH} characters.`);
   return text;
 }
@@ -64,15 +65,17 @@ function postPhotoFrom(input: Record<string, unknown>) {
 const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 export async function createPost(business: ReviewBusiness, input: Record<string, unknown>) {
-  const text = postText(input.text);
+  // Three kinds: photo with text, photo only, text only. Whatever is sent decides it; one of the two must be there.
+  const withPhoto = Boolean(input.photo);
+  const text = postText(input.text, withPhoto);
   const date = postDate(input.date);
-  const photo = { base64: postPhotoFrom(input).data };
+  const photo = withPhoto ? { base64: postPhotoFrom(input).data } : null;
   const waiting = (await listPosts(business.id)).filter((p) => p.status === "scheduled").length;
   if (waiting >= MAX_WAITING_POSTS) throw new BadInput(`${MAX_WAITING_POSTS} posts are already waiting for this client. Let some go out first.`);
 
-  const saved = await db.insert<PostPhoto>(PHOTOS, { businessId: business.id, data: photo.base64 });
+  const saved = photo ? await db.insert<PostPhoto>(PHOTOS, { businessId: business.id, data: photo.base64 }) : null;
   return db.insert<GooglePost>(POSTS, {
-    businessId: business.id, text, date, status: "scheduled", thumb: input.thumb as string, photoId: saved.id,
+    businessId: business.id, text, date, status: "scheduled", thumb: saved ? (input.thumb as string) : "", photoId: saved?.id ?? "",
     writtenBy: input.writtenBy === "ai" ? "ai" : "admin", postedAt: null, googleUrl: "", error: "",
   });
 }
@@ -94,10 +97,11 @@ export async function deletePost(business: ReviewBusiness, postId: string) {
 
 const LANGUAGE_CODES: Record<string, string> = { Hindi: "hi", Punjabi: "pa", Marathi: "mr", Gujarati: "gu", Bengali: "bn", Tamil: "ta", Telugu: "te", Kannada: "kn", Malayalam: "ml", Urdu: "ur" };
 
-function failureText(e: unknown) {
+function failureText(e: unknown, photoOnly = false) {
   if (e instanceof GoogleRequestError) {
+    if (e.status === 400 && photoOnly) return "Google refused this photo-only post. Press Edit, add a line of text and try again. The photo must also be clear and at least 400 x 300.";
     if (e.status === 400) return "Google refused this post. Posts can't contain a phone number, and the photo must be clear and at least 400 x 300.";
-    if (e.status === 401 || e.status === 403) return "Google did not allow posting for this listing. Reconnect the client's Google account in the Auto-replies tab.";
+    if (e.status === 401 || e.status === 403) return "Google did not allow posting for this listing. Reconnect the client's Google account from the client page.";
     return `Google returned an error (${e.status}). Try again later.`;
   }
   return e instanceof Error ? e.message : "The post could not be published.";
@@ -108,11 +112,11 @@ export async function publishPost(business: ReviewBusiness, postId: string, sign
   const post = await ownPost(business, postId);
   if (post.status === "posted") throw new BadInput("This post is already on Google.");
   if (post.status === "posting" && Date.now() - Date.parse(post.postedAt ?? "") < STUCK_MS) throw new BadInput("This post is being published right now.");
-  if (!hasReviewReplies(business)) throw new BadInput("Posts need the client's Google connection (Auto-replies service).");
+  if (!hasPosts(business)) throw new BadInput("This client does not have Google posts. Add the service first.");
   if (!isPaidUp(business)) throw new BadInput("Record a payment first. Posts go out only while the client is paid up.");
-  if (!post.photoId) throw new BadInput("The photo for this post is gone. Delete it and make a new one.");
+  if (post.thumb && !post.photoId) throw new BadInput("The photo for this post is gone. Delete it and make a new one.");
   const profile = await replySettingsFor(business);
-  if (!profile.locationId) throw new BadInput("Connect Google and choose the location in the Auto-replies tab first.");
+  if (!profile.locationId) throw new BadInput("Connect the client's Google account and choose the listing first.");
 
   // Marked first, so a second press or the daily run cannot publish the same post twice.
   await db.update<GooglePost>(POSTS, post.id, { status: "posting", postedAt: new Date().toISOString(), error: "" });
@@ -121,12 +125,12 @@ export async function publishPost(business: ReviewBusiness, postId: string, sign
     const origin = new URL(process.env.GBP_APP_ORIGIN || site.url).origin;
     const result = await publishGooglePost(accessToken, profile, {
       summary: post.text,
-      photoUrl: `${origin}/api/reviews/post-photo/${post.photoId}`,
+      photoUrl: post.photoId ? `${origin}/api/reviews/post-photo/${post.photoId}` : "",
       languageCode: LANGUAGE_CODES[business.languages[0]] ?? "en",
     }, signal);
     return await db.update<GooglePost>(POSTS, post.id, { status: "posted", postedAt: new Date().toISOString(), googleUrl: result.searchUrl ?? "", error: "" });
   } catch (e) {
-    return await db.update<GooglePost>(POSTS, post.id, { status: "failed", postedAt: null, error: failureText(e) });
+    return await db.update<GooglePost>(POSTS, post.id, { status: "failed", postedAt: null, error: failureText(e, !post.text) });
   }
 }
 
@@ -141,7 +145,7 @@ export async function runDuePosts(signal: AbortSignal) {
   for (const post of due) {
     if (signal.aborted) break;
     const business = await getBusiness(post.businessId);
-    if (!business || !hasReviewReplies(business) || !isPaidUp(business)) continue;
+    if (!business || !hasPosts(business) || !isPaidUp(business)) continue;
     try {
       const result = await publishPost(business, post.id, signal);
       if (result?.status === "posted") posted++;
@@ -180,7 +184,7 @@ export async function writeCaption(business: ReviewBusiness, note: string) {
 export async function editPost(business: ReviewBusiness, postId: string, input: Record<string, unknown>) {
   const post = await ownPost(business, postId);
   if (post.status === "posted" || post.status === "posting") throw new BadInput("This post has already gone to Google.");
-  return db.update<GooglePost>(POSTS, post.id, { text: postText(input.text), date: postDate(input.date), status: "scheduled", error: "" });
+  return db.update<GooglePost>(POSTS, post.id, { text: postText(input.text, Boolean(post.thumb)), date: postDate(input.date), status: "scheduled", error: "" });
 }
 
 // ---------- photo library ----------

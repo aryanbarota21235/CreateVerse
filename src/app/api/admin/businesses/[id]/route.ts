@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { warmPools } from "@/lib/reviews/generate";
 import { adminRoute, assertPlanFits, body, parseBusiness } from "@/lib/admin-api";
 import { deleteBusiness, getBusiness, updateBusiness } from "@/lib/reviews/store";
+import { sameServices } from "@/lib/reviews/types";
 
 export const maxDuration = 60;
 
@@ -13,10 +14,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const patch = parseBusiness(await body(req), true);
     const current = await getBusiness(id);
     if (!current) throw new Error("Client not found.");
-    const offering = patch.offering ?? current.offering ?? "qr";
+    const sold = patch.sold ?? current.sold;
     const planId = patch.planId ?? current.planId;
-    // Checked only when the service or plan changes, so older clients can still edit other details.
-    if (offering !== (current.offering ?? "qr") || planId !== current.planId) await assertPlanFits(offering, planId);
+    // Checked only when the services or plan change, so older clients can still edit other details.
+    if (!sameServices(sold, current.sold) || planId !== current.planId) await assertPlanFits(sold, planId);
     const business = await updateBusiness(id, patch);
     if (!business) throw new Error("Client not found.");
     after(() => warmPools(business));

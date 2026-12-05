@@ -6,7 +6,7 @@ import { getClientConnection, hasClientGoogleAccess } from "@/lib/reviews/google
 import { listPosts } from "@/lib/reviews/google-posts";
 import { REPLY_STATUS_TONE } from "@/lib/reviews/replies-types";
 import { listPayments, statsByBusiness } from "@/lib/reviews/store";
-import { hasReviewQr, hasReviewReplies, inr, subscriptionOf } from "@/lib/reviews/types";
+import { hasPosts, hasReviewQr, hasReviewReplies, inr, subscriptionOf, usesGoogle } from "@/lib/reviews/types";
 import { Panel, Pill, fmtDate, fmtDateTime, type Tone } from "../../kit";
 import { IconTile, NO_STATS, OUTLINE, REPLY_NEXT, SUB_TONE, clientPath, planLine, subWord } from "../parts";
 import { clientFor, type ClientParams } from "./data";
@@ -55,7 +55,7 @@ function NotTaken({ icon: Icon, title, line, href }: { icon: Icon; title: string
         </div>
       </div>
       <p className="text-[13px] text-slate-500">{line}</p>
-      <div className="mt-auto"><Link href={href} className={OUTLINE}>Change service or plan</Link></div>
+      <div className="mt-auto"><Link href={href} className={OUTLINE}>Change services or plan</Link></div>
     </section>
   );
 }
@@ -65,13 +65,15 @@ export default async function ClientOverview({ params }: ClientParams) {
   const { b, plan, replyStatus } = await clientFor(id);
   const qr = hasReviewQr(b);
   const replies = hasReviewReplies(b);
+  const hasPostsService = hasPosts(b);
+  const google = usesGoogle(b);
   const [allStats, payments, posts, log, settings, connection] = await Promise.all([
     qr ? statsByBusiness() : null,
     listPayments(id),
-    replies ? listPosts(id) : [],
+    hasPostsService ? listPosts(id) : [],
     replies ? postedReplies(id) : [],
-    replies ? replySettingsFor(b) : null,
-    replies ? getClientConnection(b) : null,
+    google ? replySettingsFor(b) : null,
+    google ? getClientConnection(b) : null,
   ]);
   const stats = allStats?.[id] ?? NO_STATS;
   const sub = subscriptionOf(b);
@@ -80,6 +82,8 @@ export default async function ClientOverview({ params }: ClientParams) {
   const posted = posts.filter((p) => p.status === "posted");
   const afterPlan = b.paidUntil ? waiting.filter((p) => p.date > b.paidUntil) : [];
 
+  const connected = google && hasClientGoogleAccess(connection);
+  const googleTab = clientPath(id, replies ? "replies" : "posts");
   const needs: Need[] = [];
   const pay = clientPath(id, "payments");
   if (sub === "Unpaid") needs.push({ text: "No payment recorded", sub: "Nothing runs for this client until a payment is recorded.", action: "Record payment", href: pay });
@@ -87,6 +91,8 @@ export default async function ClientOverview({ params }: ClientParams) {
   if (sub === "Expiring") needs.push({ text: `The plan ends on ${fmtDate(b.paidUntil)}`, sub: "Renew it before then so nothing stops.", action: "Record payment", href: pay });
   if (replyStatus && ["Connect Google", "Choose location", "Approval needed", "Check failed"].includes(replyStatus))
     needs.push({ text: `Auto-replies: ${replyStatus}`, sub: REPLY_NEXT[replyStatus], action: "Open Auto-replies", href: clientPath(id, "replies") });
+  if (hasPostsService && !replies && (!connected || !settings?.locationId))
+    needs.push({ text: connected ? "Google posts: choose the listing" : "Google posts: connect Google", sub: connected ? "Pick this client’s Google listing so posts can go out." : "Send the client the Google connect link from the Google posts tab.", action: "Open Google posts", href: clientPath(id, "posts") });
   if (failed.length) needs.push({ text: `${plural(failed.length, "post")} did not go out`, sub: short(failed[0].error || "Open Google posts to see why and try again."), action: "Open Google posts", href: clientPath(id, "posts") });
   if (afterPlan.length && sub !== "Expired")
     needs.push({ text: `${plural(afterPlan.length, "waiting post")} dated after the plan ends`, sub: `The plan ends on ${fmtDate(b.paidUntil)}. Later posts go out only if it is renewed.`, action: "Record payment", href: pay });
@@ -94,12 +100,11 @@ export default async function ClientOverview({ params }: ClientParams) {
   const events: Event[] = [
     ...payments.map((p) => ({ at: p.paidOn, icon: IndianRupee, service: "Payments", text: `${inr(p.amountInr)} recorded for ${plural(p.months, "month")} (${p.method}).` })),
     ...log.map((r) => ({ at: r.createdAt, icon: MessageSquareReply, service: "Auto-replies", text: `replied to a ${r.stars}★ review${r.reviewer ? ` from ${r.reviewer.replace(/\.+$/, "")}` : ""}.` })),
-    ...posted.map((p) => ({ at: p.postedAt || p.date, icon: ImagePlus, service: "Google posts", text: `sent a post: “${short(p.text, 60)}”` })),
+    ...posted.map((p) => ({ at: p.postedAt || p.date, icon: ImagePlus, service: "Google posts", text: p.text ? `sent a post: “${short(p.text, 60)}”` : "sent a photo-only post." })),
     ...failed.map((p) => ({ at: p.date, icon: ImagePlus, service: "Google posts", text: `could not send the post for ${fmtDate(p.date)}.` })),
   ].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 8);
 
   const postTone: Tone = failed.length ? "bad" : waiting.length ? "good" : "plain";
-  const connected = replies && hasClientGoogleAccess(connection);
 
   return (
     <>
@@ -138,7 +143,7 @@ export default async function ClientOverview({ params }: ClientParams) {
         ) : (
           <NotTaken icon={MessageSquareReply} title="Auto-replies" line="Every new Google review gets a reply, every day." href={pay} />
         )}
-        {replies ? (
+        {hasPostsService ? (
           <Service icon={ImagePlus} title="Google posts" status={<Pill tone={postTone}>{failed.length ? `${failed.length} failed` : waiting.length ? "Scheduled" : "Nothing scheduled"}</Pill>} href={clientPath(id, "posts")} open="Open Google posts"
             line={waiting.length ? `Next post goes out on ${fmtDate(waiting[0].date)}.` : "No post is waiting to go out."}>
             <Stat value={waiting.length} label="waiting" />
@@ -146,7 +151,7 @@ export default async function ClientOverview({ params }: ClientParams) {
             {failed.length > 0 && <Stat value={failed.length} label="failed" />}
           </Service>
         ) : (
-          <NotTaken icon={ImagePlus} title="Google posts" line="Photo posts on the Google listing. Today they come with Auto-replies, because both use the same Google connection." href={pay} />
+          <NotTaken icon={ImagePlus} title="Google posts" line="Posts on the Google listing: photo with text, photo only or text only." href={pay} />
         )}
       </div>
 
@@ -168,7 +173,7 @@ export default async function ClientOverview({ params }: ClientParams) {
         </Panel>
 
         <div className="space-y-4">
-          {replies && (
+          {google && (
             <section className={`${CARD} space-y-2.5 p-5`}>
               <div className="flex items-center gap-3">
                 <IconTile icon={Link2} />
@@ -183,7 +188,7 @@ export default async function ClientOverview({ params }: ClientParams) {
                   : "The client has not connected their Google account yet."}{" "}
                 Auto-replies and Google posts both use this one connection.
               </p>
-              <Link href={clientPath(id, "replies")} className={OUTLINE}>{connected ? "Connection and listing" : "Connect Google"}</Link>
+              <Link href={googleTab} className={OUTLINE}>{connected ? "Connection and listing" : "Connect Google"}</Link>
             </section>
           )}
           <section className={`${CARD} space-y-2.5 p-5`}>

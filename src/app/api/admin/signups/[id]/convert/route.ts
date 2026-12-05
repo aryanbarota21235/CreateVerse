@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const signup = await getSignup(id);
     if (!signup) throw new Error("Sign-up not found.");
     const v = parseBusiness(await body(req)) as ReviewBusinessInput;
-    await assertPlanFits(v.offering ?? "qr", v.planId);
+    await assertPlanFits(v.sold, v.planId);
     const business = await createBusiness({ ...v, signupId: id });
     await updateSignup(id, { status: "Converted", businessId: business.id });
     after(() => warmPools(business));

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Plus, QrCode, Send, Star, Store } from "lucide-react";
 import { PRIMARY } from "@/lib/reviews/look";
-import { OFFERING_SHORT, hasReviewQr, subscriptionOf, todayIST, type Plan, type ReviewBusiness, type ReviewStats } from "@/lib/reviews/types";
+import { hasReviewQr, serviceNames, subscriptionOf, todayIST, type Plan, type ReviewBusiness, type ReviewStats } from "@/lib/reviews/types";
 import { REPLY_STATUS_TONE as REPLY_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
 import { Empty, PageHead, Panel, Pill, Status, TABLE, TD, TH, TR, Tile, fmtDate } from "../ui";
 import BusinessDialog, { formFrom } from "./business-dialog";
@@ -93,7 +93,7 @@ export default function ClientsView({
                         </div>
                       </td>
                       <td className={`${TD} whitespace-nowrap`}>
-                        {OFFERING_SHORT[b.offering ?? "qr"]}
+                        {serviceNames(b.sold)}
                         {replyStatuses[b.id] && <div className="mt-1"><Pill tone={REPLY_TONE[replyStatuses[b.id]]}>Replies: {replyStatuses[b.id]}</Pill></div>}
                       </td>
                       <td className={`${TD} whitespace-nowrap`}>{plan ? plan.name : <span className="text-slate-400">No plan</span>}</td>
