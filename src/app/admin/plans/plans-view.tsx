@@ -24,7 +24,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
   return (
     <>
       <PageHead
-        title="Plans"
+        title="Plans and services"
         sub="A plan is a price for one service, or for several sold together. Plans marked live show on the website; plans with Google posts stay in the admin for now."
         actions={<button onClick={() => setEditing(["qr"])} className={PRIMARY}><Plus size={16} /> Add plan</button>}
       />

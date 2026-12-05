@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { ImagePlus, IndianRupee, MessageSquareReply, QrCode } from "lucide-react";
 import { CARD } from "@/lib/reviews/look";
+import { SERVICE_NAME, type Service } from "@/lib/reviews/types";
 
 /* Display pieces of the admin panel, after crmnew's ui.tsx. No hooks, so server pages can use them too. */
 
@@ -47,6 +49,19 @@ export function Status({ tone = "plain", children }: { tone?: Tone; children: Re
 /** A small status dot, for places too tight for a word. The word is read out to screen readers. */
 export function Dot({ tone = "plain", label }: { tone?: Tone; label: string }) {
   return <span role="img" aria-label={label} title={label} className={`inline-block size-2 shrink-0 rounded-full ${DOT[tone]}`} />;
+}
+
+const ABOUT_ICON = { qr: QrCode, replies: MessageSquareReply, posts: ImagePlus, payment: IndianRupee };
+
+/** A service (or "Payment") named with its icon, the same wherever a row is about one. */
+export function About({ what }: { what: Service | "payment" }) {
+  const Icon = ABOUT_ICON[what];
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-700">
+      <Icon size={15} strokeWidth={1.8} className="text-slate-400" aria-hidden="true" />
+      {what === "payment" ? "Payment" : SERVICE_NAME[what]}
+    </span>
+  );
 }
 
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
@@ -110,7 +125,9 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`${CARD} overflow-hidden ${className}`}>
+    // "relative" keeps hidden screen-reader labels (sr-only, which are absolutely placed) inside the panel:
+    // without it a label in a wide table's last column stretches the whole page sideways on phones.
+    <section className={`${CARD} relative overflow-hidden ${className}`}>
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-[#102A43]/[0.06] px-5 py-3">
         <h2 className="text-[15px] font-semibold tracking-tight text-[#102A43]">
           {title}

@@ -24,6 +24,8 @@ interface PostPhoto extends db.Doc {
 export const captionAiConfigured = () => providers().length > 0;
 
 export const listPosts = (businessId: string) => db.list<GooglePost>(POSTS, { businessId });
+/** Every client's posts (the Today page and the Clients list). */
+export const listAllPosts = () => db.list<GooglePost>(POSTS);
 
 /** The photo Google fetches when the post is published. Unguessable id, no other data. */
 export async function postPhoto(id: string) {

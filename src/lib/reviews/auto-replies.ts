@@ -274,6 +274,19 @@ export async function replyStatusByBusiness(businesses: ReviewBusiness[]) {
 const LOG = "google-reply-log";
 
 /** One reply these auto-replies posted, kept so the admin can read them without asking Google. */
+/** For every client with a service that uses Google: whether Google is connected, the chosen listing, and the last reply check. */
+export async function googleStateByBusiness(businesses: ReviewBusiness[]) {
+  const [rows, versions] = await Promise.all([db.list<ReplySettings>(COLLECTION), listClientConnectionVersions()]);
+  const settings = new Map(rows.map((row) => [row.id, row]));
+  return Object.fromEntries(businesses.filter(usesGoogle).map((business) => {
+    const connection = versions.get(business.id);
+    const version = connection?.enrollmentId === business.replyEnrollmentId ? connection?.version : undefined;
+    const { locationId, lastCheckAt, lastPosted } = publicSettings(business, settings.get(business.id) ?? null, version);
+    return [business.id, { connected: version ? Boolean(connection?.connected) : agencyGoogleConfigured(), locationId, lastCheckAt, lastPosted }];
+  }));
+}
+export type GoogleState = Awaited<ReturnType<typeof googleStateByBusiness>>[string];
+
 export interface PostedReply extends db.Doc {
   businessId: string;
   reviewId: string;
@@ -297,3 +310,5 @@ async function logReply(businessId: string, review: GoogleReview, stars: number,
 
 /** Every reply posted for this client, newest first. Read from our own records; Google is not asked. */
 export const postedReplies = (businessId: string) => db.list<PostedReply>(LOG, { businessId });
+/** Every reply posted, for all clients (the Today page). */
+export const allPostedReplies = () => db.list<PostedReply>(LOG);

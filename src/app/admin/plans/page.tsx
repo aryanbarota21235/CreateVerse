@@ -2,7 +2,7 @@ import { listPlans } from "@/lib/admin-data";
 import { listBusinesses } from "@/lib/reviews/store";
 import PlansView from "./plans-view";
 
-export const metadata = { title: "Plans" };
+export const metadata = { title: "Plans and services" };
 
 export default async function PlansPage() {
   const [plans, businesses] = await Promise.all([listPlans(), listBusinesses()]);

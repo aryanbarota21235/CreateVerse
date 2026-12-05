@@ -8,15 +8,13 @@ import { REPLY_STATUS_TONE } from "@/lib/reviews/replies-types";
 import { listPayments, statsByBusiness } from "@/lib/reviews/store";
 import { hasPosts, hasReviewQr, hasReviewReplies, inr, subscriptionOf, usesGoogle } from "@/lib/reviews/types";
 import { Panel, Pill, fmtDate, fmtDateTime, type Tone } from "../../kit";
-import { IconTile, NO_STATS, OUTLINE, REPLY_NEXT, SUB_TONE, clientPath, planLine, subWord } from "../parts";
+import { IconTile, NO_STATS, OUTLINE, SUB_TONE, clientPath, planLine, subWord } from "../parts";
+import { needsOf, plural, short, waitingPosts } from "../../board";
 import { clientFor, type ClientParams } from "./data";
 
 type Icon = React.ComponentType<{ size?: number; strokeWidth?: number }>;
-type Need = { text: string; sub: string; action: string; href: string };
 type Event = { at: string; icon: Icon; service: string; text: string };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const short = (text: string, max = 70) => (text.length > max ? `${text.slice(0, max).trimEnd()}…` : text);
 
 function Stat({ value, label }: { value: React.ReactNode; label: string }) {
   return (
@@ -78,24 +76,13 @@ export default async function ClientOverview({ params }: ClientParams) {
   const stats = allStats?.[id] ?? NO_STATS;
   const sub = subscriptionOf(b);
   const failed = posts.filter((p) => p.status === "failed");
-  const waiting = posts.filter((p) => p.status === "scheduled" || p.status === "posting").sort((x, y) => x.date.localeCompare(y.date));
+  const waiting = waitingPosts(posts);
   const posted = posts.filter((p) => p.status === "posted");
-  const afterPlan = b.paidUntil ? waiting.filter((p) => p.date > b.paidUntil) : [];
 
   const connected = google && hasClientGoogleAccess(connection);
   const googleTab = clientPath(id, replies ? "replies" : "posts");
-  const needs: Need[] = [];
   const pay = clientPath(id, "payments");
-  if (sub === "Unpaid") needs.push({ text: "No payment recorded", sub: "Nothing runs for this client until a payment is recorded.", action: "Record payment", href: pay });
-  if (sub === "Expired") needs.push({ text: `The plan ended on ${fmtDate(b.paidUntil)}`, sub: qr ? "The QR page shows “not active” and no replies or posts go out." : "No replies or posts go out until a payment is recorded.", action: "Record payment", href: pay });
-  if (sub === "Expiring") needs.push({ text: `The plan ends on ${fmtDate(b.paidUntil)}`, sub: "Renew it before then so nothing stops.", action: "Record payment", href: pay });
-  if (replyStatus && ["Connect Google", "Choose location", "Approval needed", "Check failed"].includes(replyStatus))
-    needs.push({ text: `Auto-replies: ${replyStatus}`, sub: REPLY_NEXT[replyStatus], action: "Open Auto-replies", href: clientPath(id, "replies") });
-  if (hasPostsService && !replies && (!connected || !settings?.locationId))
-    needs.push({ text: connected ? "Google posts: choose the listing" : "Google posts: connect Google", sub: connected ? "Pick this client’s Google listing so posts can go out." : "Send the client the Google connect link from the Google posts tab.", action: "Open Google posts", href: clientPath(id, "posts") });
-  if (failed.length) needs.push({ text: `${plural(failed.length, "post")} did not go out`, sub: short(failed[0].error || "Open Google posts to see why and try again."), action: "Open Google posts", href: clientPath(id, "posts") });
-  if (afterPlan.length && sub !== "Expired")
-    needs.push({ text: `${plural(afterPlan.length, "waiting post")} dated after the plan ends`, sub: `The plan ends on ${fmtDate(b.paidUntil)}. Later posts go out only if it is renewed.`, action: "Record payment", href: pay });
+  const needs = needsOf(b, { replyStatus, google: { connected: Boolean(connected), locationId: settings?.locationId ?? "" }, posts });
 
   const events: Event[] = [
     ...payments.map((p) => ({ at: p.paidOn, icon: IndianRupee, service: "Payments", text: `${inr(p.amountInr)} recorded for ${plural(p.months, "month")} (${p.method}).` })),

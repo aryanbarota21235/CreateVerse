@@ -4,15 +4,26 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Shapes, BookText, LayoutDashboard, Inbox, Store, Tags, LogOut, Menu, X, ExternalLink } from "lucide-react";
+import { Shapes, BookText, Inbox, Store, Sun, Tags, LogOut, Menu, X, ExternalLink } from "lucide-react";
 
-const NAV = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/admin/leads", label: "Leads", icon: Inbox, badge: "leads" as const },
-  { href: "/admin/clients", label: "Clients", icon: Store },
-  { href: "/admin/categories", label: "Categories", icon: Shapes },
-  { href: "/admin/library", label: "Backup reviews", icon: BookText },
-  { href: "/admin/plans", label: "Plans", icon: Tags },
+type NavItem = { href: string; label: string; icon: typeof Store; exact?: boolean; badge?: "leads" };
+/** Daily work first; the lists that only feed the Review QR sit under their own heading. */
+const NAV: { heading?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { href: "/admin", label: "Today", icon: Sun, exact: true },
+      { href: "/admin/leads", label: "Leads", icon: Inbox, badge: "leads" },
+      { href: "/admin/clients", label: "Clients", icon: Store },
+      { href: "/admin/plans", label: "Plans and services", icon: Tags },
+    ],
+  },
+  {
+    heading: "Review QR setup",
+    items: [
+      { href: "/admin/categories", label: "Categories", icon: Shapes },
+      { href: "/admin/library", label: "Backup reviews", icon: BookText },
+    ],
+  },
 ];
 
 export default function Shell({ children, badges }: { children: ReactNode; badges: { leads: number } }) {
@@ -27,29 +38,35 @@ export default function Shell({ children, badges }: { children: ReactNode; badge
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-0.5 px-3 py-3">
-      {NAV.map((n) => {
-        const on = n.exact ? pathname === n.href : pathname.startsWith(n.href);
-        const count = n.badge ? badges[n.badge] : 0;
-        return (
-          <Link
-            key={n.href}
-            href={n.href}
-            // Load every admin page in the background as soon as the panel opens: a click then
-            // shows it instantly instead of waiting on a server that was asleep.
-            prefetch
-            onClick={() => setOpen(false)}
-            className={`flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors ${
-              on ? "bg-accent/10 font-semibold text-accent-dim" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <n.icon size={17} strokeWidth={1.8} />
-            <span className="flex-1">{n.label}</span>
-            {count > 0 && (
-              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{count}</span>
-            )}
-          </Link>
-        );
-      })}
+      {NAV.map((group) => (
+        <div key={group.heading ?? "main"} className="flex flex-col gap-0.5">
+          {group.heading && <p className="mb-1 mt-4 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">{group.heading}</p>}
+          {group.items.map((n) => {
+            const on = n.exact ? pathname === n.href : pathname.startsWith(n.href);
+            const count = n.badge ? badges[n.badge] : 0;
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                // Load every admin page in the background as soon as the panel opens: a click then
+                // shows it instantly instead of waiting on a server that was asleep.
+                prefetch
+                aria-current={on ? "page" : undefined}
+                onClick={() => setOpen(false)}
+                className={`flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors ${
+                  on ? "bg-accent/10 font-semibold text-accent-dim" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <n.icon size={17} strokeWidth={1.8} />
+                <span className="flex-1">{n.label}</span>
+                {count > 0 && (
+                  <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{count}</span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
       <div className="mt-auto space-y-0.5 border-t border-slate-100 pt-3">
         <a href="/" target="_blank" className="flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[13px] text-slate-500 hover:bg-slate-100 hover:text-slate-900">
           <ExternalLink size={16} strokeWidth={1.8} /> View website
