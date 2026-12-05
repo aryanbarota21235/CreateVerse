@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Check, ChevronRight, Copy, Download, ExternalLink, FileImage, IndianRupee, MessageSquareReply, Pause, Pencil, Play, Plus, QrCode, Send, RefreshCw, Star, Store, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Copy, Download, ExternalLink, FileImage, ImagePlus, IndianRupee, MessageSquareReply, Pause, Pencil, Play, Plus, QrCode, Send, RefreshCw, Star, Store, Trash2 } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import {
   OFFERING_SHORT,
@@ -22,6 +22,7 @@ import { Dialog, DialogButtons, Empty, PageHead, Panel, Pill, Problem, Status, T
 import BusinessDialog, { formFrom } from "./business-dialog";
 import RepliesDialog from "./replies-dialog";
 import PostedRepliesDialog from "./google-reviews-dialog";
+import PostsDialog from "./posts-dialog";
 import { ServicePlanDialog, plansFor } from "./service-plan";
 import { REPLY_STATUS_TONE as REPLY_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
 const REPLY_NEXT: Record<ReplyStatus, string> = {
@@ -211,7 +212,7 @@ function ClientPanel({
   origin: string;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<"main" | "edit" | "service" | "pay" | "reviews" | "replies" | "googleReviews">("main");
+  const [view, setView] = useState<"main" | "edit" | "service" | "pay" | "reviews" | "replies" | "googleReviews" | "posts">("main");
   const [copied, setCopied] = useState(false);
   const [prepNote, setPrepNote] = useState("");
   const act = useAction();
@@ -240,6 +241,7 @@ function ClientPanel({
   if (view === "pay") return <PaymentDialog b={b} plans={plans} onClose={() => setView("main")} />;
   if (view === "reviews") return <SuggestionsDialog b={b} onClose={() => setView("main")} />;
   if (view === "replies") return <RepliesDialog business={b} onClose={() => setView("main")} />;
+  if (view === "posts") return <PostsDialog business={b} onClose={() => setView("main")} />;
   if (view === "googleReviews") return <PostedRepliesDialog business={b} onClose={() => setView("main")} />;
 
   async function copy() {
@@ -378,6 +380,18 @@ function ClientPanel({
               <MessageSquareReply size={16} /> Reply settings
             </button>
           </div>
+        </div>
+      )}
+
+      {hasReviewReplies(b) && (
+        <div className={`${section} flex flex-wrap items-center justify-between gap-3`}>
+          <div>
+            <p className={heading}>Google posts</p>
+            <p className="mt-1 text-sm text-slate-600">Photo posts on the Google listing, sent out by date.</p>
+          </div>
+          <button onClick={() => setView("posts")} className={`${PLAIN} ring-1 ring-slate-200`}>
+            <ImagePlus size={15} /> Posts
+          </button>
         </div>
       )}
 

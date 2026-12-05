@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { enrolledReplyChecks, runAutoReplies } from "@/lib/reviews/auto-replies";
 import { googleOAuthConfigured } from "@/lib/reviews/business-profile";
+import { runDuePosts } from "@/lib/reviews/google-posts";
 import { listBusinesses } from "@/lib/reviews/store";
 
 export const maxDuration = 60;
@@ -35,5 +36,10 @@ export async function GET(request: Request) {
       posted += result.value.posted;
     }
   }
-  return NextResponse.json({ checked, posted, failed, eligible: clients.length });
+  // Scheduled photo posts whose date has come go out in the same daily run.
+  const posts = await runDuePosts(signal).catch((e: unknown) => {
+    console.error("[posts] The scheduled posts could not run", e instanceof Error ? e.message : "Unknown failure");
+    return { due: 0, posted: 0, failed: 0 };
+  });
+  return NextResponse.json({ checked, posted, failed, eligible: clients.length, posts });
 }

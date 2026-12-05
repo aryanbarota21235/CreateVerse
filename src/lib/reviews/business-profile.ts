@@ -129,3 +129,12 @@ export function publishGoogleReply(accessToken: string, profile: ProfileId, revi
     body: JSON.stringify({ comment }),
   });
 }
+
+/** A photo post ("update") on the listing. Google fetches the photo from photoUrl, which must be public. */
+export function publishGooglePost(accessToken: string, { accountId, locationId }: ProfileId, post: { summary: string; photoUrl: string; languageCode: string }, signal: AbortSignal) {
+  if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  return googleRequest<{ name?: string; searchUrl?: string; state?: string }>(accessToken, `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/localPosts`, signal, {
+    method: "POST",
+    body: JSON.stringify({ languageCode: post.languageCode, topicType: "STANDARD", summary: post.summary, media: [{ mediaFormat: "PHOTO", sourceUrl: post.photoUrl }] }),
+  });
+}
