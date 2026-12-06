@@ -34,8 +34,11 @@ function problem(e: unknown) {
   return e instanceof Error ? e.message : "Google's numbers could not be read. Try again.";
 }
 
-/** The numbers between two days (both included), with the same length of time just before. No dates given: last month. */
-export async function performanceReport(business: ReviewBusiness, range: { from?: string; to?: string } = {}): Promise<PerformanceReport> {
+/**
+ * The numbers between two days (both included), with other dates to compare against: the ones given, or
+ * the same length of time just before. No dates given: last month.
+ */
+export async function performanceReport(business: ReviewBusiness, range: { from?: string; to?: string; compareFrom?: string; compareTo?: string } = {}): Promise<PerformanceReport> {
   if (!usesGoogle(business)) throw new BadInput("Performance needs a service that uses Google: Auto-replies or Google posts.");
   const profile = await replySettingsFor(business);
   if (!profile.locationId) throw new BadInput("Connect the client's Google account and choose the listing first.");
@@ -48,31 +51,42 @@ export async function performanceReport(business: ReviewBusiness, range: { from?
   if (to >= today) throw new BadInput("Pick dates before today: Google has no numbers for today yet.");
   if (from < earliestDay()) throw new BadInput(`Google keeps about 18 months. Pick a first date on or after ${dayName(earliestDay(), true)}.`);
 
-  // Further back than Google keeps, there is nothing to compare with.
-  const before = periodBefore(from, to);
-  const compare = before.from >= earliestDay();
-  const start = compare ? before.from : from;
-  const rows = new Map<string, DayNumbers>();
-  for (let day = start; day <= to; day = addDays(day, 1)) {
-    rows.set(day, { date: day, search: 0, maps: 0, mobile: 0, calls: 0, directions: 0, website: 0, messages: 0, bookings: 0 });
+  // Compare with the dates asked for; otherwise the time just before, unless that is further back than Google keeps.
+  const chosen = Boolean(range.compareFrom || range.compareTo);
+  const before = chosen ? { from: range.compareFrom ?? "", to: range.compareTo ?? "" } : periodBefore(from, to);
+  if (chosen) {
+    if (!validDay(before.from) || !validDay(before.to)) throw new BadInput("Pick both dates to compare with.");
+    if (before.from > before.to) throw new BadInput("In the dates to compare with, the first date must be on or before the second.");
+    if (before.to >= today) throw new BadInput("Pick dates to compare with that are before today.");
+    if (before.from < earliestDay()) throw new BadInput(`Google keeps about 18 months. Compare with dates on or after ${dayName(earliestDay(), true)}.`);
   }
+  const compare = chosen || before.from >= earliestDay();
   const signal = AbortSignal.timeout(25_000);
 
   let accessToken: string;
+  let days: DayNumbers[];
+  let earlier: DayNumbers[];
   try {
-    accessToken = await googleAccessToken(refreshTokenFor(await getClientConnection(business)));
-    for (const series of await listDailyMetrics(accessToken, profile.locationId, start, to, signal)) {
-      const fields = FIELDS[series.dailyMetric];
-      if (!fields) continue;
-      for (const { date, value } of series.timeSeries?.datedValues ?? []) {
-        const row = rows.get(`${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`);
-        if (row) for (const field of fields) row[field] += Number(value) || 0;
+    const token = accessToken = await googleAccessToken(refreshTokenFor(await getClientConnection(business)));
+    const read = async (first: string, last: string) => {
+      const rows = new Map<string, DayNumbers>();
+      for (let day = first; day <= last; day = addDays(day, 1)) {
+        rows.set(day, { date: day, search: 0, maps: 0, mobile: 0, calls: 0, directions: 0, website: 0, messages: 0, bookings: 0 });
       }
-    }
+      for (const series of await listDailyMetrics(token, profile.locationId, first, last, signal)) {
+        const fields = FIELDS[series.dailyMetric];
+        if (!fields) continue;
+        for (const { date, value } of series.timeSeries?.datedValues ?? []) {
+          const row = rows.get(`${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`);
+          if (row) for (const field of fields) row[field] += Number(value) || 0;
+        }
+      }
+      return [...rows.values()];
+    };
+    [days, earlier] = await Promise.all([read(from, to), compare ? read(before.from, before.to) : []]);
   } catch (e) {
     throw new BadInput(problem(e));
   }
-  const all = [...rows.values()];
 
   // Our own work between the same dates, from our own records.
   const [replies, posts] = await Promise.all([postedReplies(business.id), listPosts(business.id)]);
@@ -86,8 +100,8 @@ export async function performanceReport(business: ReviewBusiness, range: { from?
   let [wordsFrom, wordsTo] = [from.slice(0, 7), to.slice(0, 7)];
   let wordsProblem = "";
   try {
-    const earlier = addMonthsToFirst(from, -1).slice(0, 7);
-    for (const [first, last] of [[wordsFrom, wordsTo], [earlier, earlier]]) {
+    const monthBefore = addMonthsToFirst(from, -1).slice(0, 7);
+    for (const [first, last] of [[wordsFrom, wordsTo], [monthBefore, monthBefore]]) {
       const found = await listSearchKeywords(accessToken, profile.locationId, first, last, signal);
       words = found.map(({ searchKeyword, insightsValue }) => {
         const exact = Number(insightsValue?.value);
@@ -101,8 +115,8 @@ export async function performanceReport(business: ReviewBusiness, range: { from?
   }
 
   return {
-    from, to, days: all.filter((d) => d.date >= from),
-    beforeFrom: before.from, beforeTo: before.to, before: compare ? all.filter((d) => d.date < from) : [],
+    from, to, days,
+    beforeFrom: before.from, beforeTo: before.to, before: earlier,
     replies: replies.filter((reply) => inRange(reply.createdAt)).length,
     posts: posts.filter((post) => post.status === "posted" && post.postedAt && inRange(post.postedAt)).length,
     wordsFrom, wordsTo, words, wordsProblem,

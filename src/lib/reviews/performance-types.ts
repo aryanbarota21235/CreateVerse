@@ -28,7 +28,7 @@ export interface PerformanceReport {
   from: string;
   to: string;
   days: DayNumbers[];
-  /** The same length of time just before, to compare with. Empty when it is further back than Google keeps. */
+  /** The dates to compare with: the ones asked for, or the same length of time just before. Empty when that is further back than Google keeps. */
   beforeFrom: string;
   beforeTo: string;
   before: DayNumbers[];

@@ -31,32 +31,39 @@ const METRICS: { id: string; label: string; icon: typeof Eye; value: (d: DayNumb
     means: "Chats started from the listing, and bookings made with a Book button on it. Most listings have neither, so this is usually 0." },
 ];
 
-/** "Up 12% from before (310)", in words, with the colour that goes with it. */
+/** "Up 12% (was 310)", in words, with the colour that goes with it. "Was" is the number in the dates compared with. */
 function change(now: number, before: number): { text: string; tone: Tone } {
-  if (!before) return { text: now ? "None in the time before" : "None in the time before either", tone: "plain" };
+  if (!before) return { text: now ? "Was 0" : "Was 0 too", tone: "plain" };
   const pct = Math.round(((now - before) / before) * 100);
-  if (now === before) return { text: "Same as the time before", tone: "plain" };
+  if (now === before) return { text: `Same (was ${num(before)})`, tone: "plain" };
   // Months differ in length by a day or two, so a few percent either way is not a real change.
-  if (Math.abs(pct) < 5) return { text: `About the same as before (${num(before)})`, tone: "plain" };
-  return { text: `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct)}% from before (${num(before)})`, tone: pct > 0 ? "good" : "bad" };
+  if (Math.abs(pct) < 5) return { text: `About the same (was ${num(before)})`, tone: "plain" };
+  return { text: `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct)}% (was ${num(before)})`, tone: pct > 0 ? "good" : "bad" };
 }
+const TONE: Record<string, string> = { good: "text-[#3a6729]", bad: "text-rose-700", plain: "text-slate-800" };
 
-type Point = { label: string; value: number };
+type Point = { label: string; full: string; value: number };
 
 /** Days as they are for up to 45 days, whole months when the dates are three or more whole months, weeks otherwise. */
 function points(days: DayNumbers[], by: "day" | "week" | "month", value: (d: DayNumbers) => number): Point[] {
-  if (by === "day") return days.map((d) => ({ label: dayName(d.date), value: value(d) }));
+  if (by === "day") return days.map((d) => ({ label: dayName(d.date), full: dayName(d.date, true), value: value(d) }));
   const out: Point[] = [];
   days.forEach((d, i) => {
     const fresh = by === "month" ? i === 0 || d.date.slice(0, 7) !== days[i - 1].date.slice(0, 7) : i % 7 === 0;
-    if (fresh) out.push({ label: by === "month" ? monthName(d.date) : dayName(d.date), value: 0 });
-    out[out.length - 1].value += value(d);
+    if (fresh) out.push({ label: by === "month" ? monthName(d.date) : dayName(d.date), full: "", value: 0 });
+    const point = out[out.length - 1];
+    point.value += value(d);
+    point.full = by === "month" ? monthName(d.date, true) : rangeName(days[i - (i % 7)].date, d.date);
   });
   return out;
 }
 
-/** Two lines on one chart: the chosen dates, and the time just before them, lined up from their first day. No chart library. */
+/**
+ * Two lines on one chart: the chosen dates, and the dates compared with, lined up from their first day.
+ * Moving over the chart (or tapping it) shows both numbers for that point. No chart library.
+ */
 function Lines({ now, before, word }: { now: Point[]; before: Point[]; word: string }) {
+  const [at, setAt] = useState<number | null>(null);
   const [W, H, L, R, T, B] = [720, 250, 44, 12, 14, 30];
   const count = Math.max(now.length, before.length, 2);
   const peak = Math.max(1, ...now.map((p) => p.value), ...before.map((p) => p.value));
@@ -68,26 +75,43 @@ function Lines({ now, before, word }: { now: Point[]; before: Point[]; word: str
   const path = (line: Point[]) => line.map((p, i) => `${x(i)},${y(p.value)}`).join(" ");
   const every = Math.ceil(now.length / 7);
   const dots = now.length <= 45;
+  const move = (e: React.PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const i = Math.round((((e.clientX - box.left) / box.width) * W - L) / ((W - L - R) / (count - 1)));
+    setAt(Math.min(count - 1, Math.max(0, i)));
+  };
+  const here = at === null ? null : { now: now[at], before: before[at], left: (x(at) / W) * 100 };
+  const diff = here?.now && here.before ? here.now.value - here.before.value : 0;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`${word}: the chosen dates against the time before`}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <g key={i}>
-          <line x1={L} x2={W - R} y1={y(i * step)} y2={y(i * step)} stroke="#102A43" strokeOpacity={i ? 0.07 : 0.2} />
-          <text x={L - 8} y={y(i * step) + 4} textAnchor="end" fontSize="11" fill="#64748b">{num(i * step)}</text>
-        </g>
-      ))}
-      {now.map((p, i) => (i % every === 0 ? <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : "middle"} fontSize="11" fill="#64748b">{p.label}</text> : null))}
-      {before.length > 1 && <polyline points={path(before)} fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="5 5" strokeLinejoin="round" />}
-      {now.length > 1 && <polyline points={path(now)} fill="none" stroke="#0284c7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
-      {before.map((p, i) => (
-        <circle key={`b${i}`} cx={x(i)} cy={y(p.value)} r={before.length === 1 ? 4 : dots ? 2.5 : 0} fill="#94a3b8"><title>{`Before, ${p.label}: ${num(p.value)}`}</title></circle>
-      ))}
-      {now.map((p, i) => (
-        <circle key={`n${i}`} cx={x(i)} cy={y(p.value)} r={now.length === 1 ? 5 : dots ? 3.5 : 0} fill="#0284c7" stroke="#fff" strokeWidth="1.5">
-          <title>{`${p.label}: ${num(p.value)}${before[i] ? ` (before, ${before[i].label}: ${num(before[i].value)})` : ""}`}</title>
-        </circle>
-      ))}
-    </svg>
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-pan-y" role="img" aria-label={`${word}: the chosen dates against the dates compared with`}
+        onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i}>
+            <line x1={L} x2={W - R} y1={y(i * step)} y2={y(i * step)} stroke="#102A43" strokeOpacity={i ? 0.07 : 0.2} />
+            <text x={L - 8} y={y(i * step) + 4} textAnchor="end" fontSize="11" fill="#64748b">{num(i * step)}</text>
+          </g>
+        ))}
+        {now.map((p, i) => (i % every === 0 ? <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : "middle"} fontSize="11" fill="#64748b">{p.label}</text> : null))}
+        {at !== null && <line x1={x(at)} x2={x(at)} y1={T} y2={H - B} stroke="#102A43" strokeOpacity="0.25" />}
+        {before.length > 1 && <polyline points={path(before)} fill="none" stroke="#f59e0b" strokeWidth="2" strokeDasharray="5 5" strokeLinejoin="round" />}
+        {now.length > 1 && <polyline points={path(now)} fill="none" stroke="#0284c7" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
+        {before.map((p, i) => (
+          <circle key={`b${i}`} cx={x(i)} cy={y(p.value)} r={i === at ? 5 : before.length === 1 ? 4 : dots ? 2.5 : 0} fill="#f59e0b" stroke="#fff" strokeWidth={i === at ? 1.5 : 0} />
+        ))}
+        {now.map((p, i) => (
+          <circle key={`n${i}`} cx={x(i)} cy={y(p.value)} r={i === at ? 6 : now.length === 1 ? 5 : dots ? 3.5 : 0} fill="#0284c7" stroke="#fff" strokeWidth="1.5" />
+        ))}
+      </svg>
+      {here && (here.now || here.before) && (
+        <div role="status" className="pointer-events-none absolute top-0 z-10 w-max max-w-[260px] rounded-xl bg-[#102A43] px-3 py-2 text-xs text-white shadow-lg"
+          style={{ left: `${here.left}%`, transform: `translateX(${here.left < 25 ? "0" : here.left > 75 ? "-100%" : "-50%"})` }}>
+          {here.now && <div><i className="mr-1.5 inline-block size-2 rounded-full bg-sky-400" />{here.now.full}: <b className="text-sm">{num(here.now.value)}</b></div>}
+          {here.before && <div className="mt-0.5"><i className="mr-1.5 inline-block size-2 rounded-full bg-amber-400" />{here.before.full}: <b className="text-sm">{num(here.before.value)}</b></div>}
+          {here.now && here.before && <div className="mt-1 border-t border-white/20 pt-1 text-white/80">{diff === 0 ? "The same" : `${num(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than the compared date`}</div>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -111,6 +135,14 @@ function Split({ title, a, b }: { title: string; a: { name: string; value: numbe
 }
 
 type Range = { from: string; to: string };
+type CompareWith = "before" | "year" | "custom";
+
+/** The same day a year earlier. */
+function yearBefore(day: string) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() - 1);
+  return d.toISOString().slice(0, 10);
+}
 
 /** The ready-made choices of dates. Whole months for "last month" and longer, so they compare with whole months. */
 function presets(): (Range & { label: string })[] {
@@ -131,6 +163,10 @@ function presets(): (Range & { label: string })[] {
 export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
   const [range, setRange] = useState<Range>(() => { const p = presets()[2]; return { from: p.from, to: p.to }; });
   const [draft, setDraft] = useState<Range>(range);
+  // What to compare with: the time just before, the same dates a year ago, or dates typed in below.
+  const [compareWith, setCompareWith] = useState<CompareWith>("before");
+  const [other, setOther] = useState<Range>({ from: "", to: "" });
+  const [otherDraft, setOtherDraft] = useState<Range>({ from: "", to: "" });
   const [metric, setMetric] = useState("views");
   const [report, setReport] = useState<PerformanceReport | null>(null);
   const [error, setError] = useState("");
@@ -138,12 +174,12 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
 
   // Only the newest request counts: an answer for dates chosen earlier must not replace the ones on screen.
   const asked = useRef(0);
-  const load = useCallback(async (r: Range) => {
+  const load = useCallback(async (r: Range, c: Range | null) => {
     const mine = ++asked.current;
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/admin/businesses/${b.id}/performance?from=${r.from}&to=${r.to}`, { cache: "no-store" });
+      const res = await fetch(`/api/admin/businesses/${b.id}/performance?from=${r.from}&to=${r.to}${c ? `&cfrom=${c.from}&cto=${c.to}` : ""}`, { cache: "no-store" });
       const data = (await res.json().catch(() => null)) as { report?: PerformanceReport; error?: string } | null;
       if (!res.ok || !data?.report) throw new Error(data?.error || "Google's numbers could not be read. Try again.");
       if (mine === asked.current) setReport(data.report);
@@ -153,7 +189,13 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
       if (mine === asked.current) setLoading(false);
     }
   }, [b.id]);
-  useEffect(() => { void load(range); }, [load, range]);
+  const yearAgo = { from: yearBefore(range.from), to: yearBefore(range.to) };
+  const yearAgoKept = yearAgo.from >= earliestDay();
+  // A year ago can be further back than Google keeps (for the longest choices of dates): then the time just before is used.
+  const comparing: CompareWith = compareWith === "year" && !yearAgoKept ? "before" : compareWith;
+  const against = comparing === "year" ? yearAgo : comparing === "custom" && other.from && other.to ? other : null;
+  const [againstFrom, againstTo] = [against?.from ?? "", against?.to ?? ""];
+  useEffect(() => { void load(range, againstFrom ? { from: againstFrom, to: againstTo } : null); }, [load, range, againstFrom, againstTo]);
 
   const show = (r: Range) => { setDraft(r); setRange(r); };
   const connection = clientPath(b.id, hasReviewReplies(b) ? "replies" : "posts");
@@ -166,7 +208,7 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
             What people did with this client’s listing on Google Search and Google Maps. The numbers are Google’s own, read live. Google is about three days behind and keeps about 18 months.
           </p>
         </div>
-        <button type="button" onClick={() => load(range)} disabled={loading} className={OUTLINE}><RefreshCw size={15} /> {loading ? "Reading Google…" : "Reload"}</button>
+        <button type="button" onClick={() => load(range, against)} disabled={loading} className={OUTLINE}><RefreshCw size={15} /> {loading ? "Reading Google…" : "Reload"}</button>
       </div>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Dates to show">
         {presets().map((p) => {
@@ -190,6 +232,36 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
         </div>
         <button type="submit" disabled={loading} className={PRIMARY}>Show these dates</button>
       </form>
+      <div className="mt-4 border-t border-[#102A43]/[0.06] pt-4">
+        <div className={LABEL}>Compare with</div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Dates to compare with">
+          {([["before", "The time just before"], ["year", "The same dates a year ago"], ["custom", "Dates I choose"]] as const).map(([id, label]) => {
+            const on = comparing === id;
+            const off = id === "year" && !yearAgoKept;
+            return (
+              <button key={id} type="button" aria-pressed={on} disabled={off} title={off ? "Google does not keep numbers that far back" : undefined}
+                onClick={() => { setCompareWith(id); if (id === "custom" && !otherDraft.from) setOtherDraft(yearAgoKept ? yearAgo : { from: "", to: "" }); }}
+                className={`h-9 rounded-full px-3.5 text-[13px] font-semibold transition disabled:opacity-40 ${on ? "bg-amber-500 text-white" : "bg-white text-[#102A43]/80 ring-1 ring-slate-200 hover:ring-slate-300"}`}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {comparing === "custom" && (
+          <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); setOther(otherDraft); }}>
+            <div>
+              <label className={LABEL} htmlFor="perf-cfrom">Compare from</label>
+              <input id="perf-cfrom" type="date" required min={earliestDay()} max={otherDraft.to || addDays(todayIST(), -1)} value={otherDraft.from} onChange={(e) => setOtherDraft({ ...otherDraft, from: e.target.value })} className={FIELD} />
+            </div>
+            <div>
+              <label className={LABEL} htmlFor="perf-cto">Compare to</label>
+              <input id="perf-cto" type="date" required min={otherDraft.from || earliestDay()} max={addDays(todayIST(), -1)} value={otherDraft.to} onChange={(e) => setOtherDraft({ ...otherDraft, to: e.target.value })} className={FIELD} />
+            </div>
+            <button type="submit" disabled={loading} className={PRIMARY}>Compare with these dates</button>
+            {!other.from && <p className="basis-full text-xs text-slate-500">Pick the two dates and press the button. Until then the time just before is used.</p>}
+          </form>
+        )}
+      </div>
     </section>
   );
 
@@ -214,6 +286,9 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
   const nothing = sum(days, viewsOf) === 0 && sum(days, leadsOf) === 0;
   const views = sum(days, viewsOf);
   const mobile = sum(days, (d) => d.mobile);
+  const thisName = rangeName(report.from, report.to);
+  const otherName = rangeName(report.beforeFrom, report.beforeTo);
+  const dayCount = (n: number) => `${num(n)} day${n === 1 ? "" : "s"}`;
   const wordsWhen = report.wordsFrom === report.wordsTo ? monthName(report.wordsFrom, true) : `${monthName(report.wordsFrom, true)} to ${monthName(report.wordsTo, true)}`;
 
   return (
@@ -223,15 +298,15 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
       {loading && <p role="status" className="px-1 text-[13px] font-semibold text-accent">Reading the new dates from Google…</p>}
       <div className={`space-y-4 transition-opacity ${loading ? "pointer-events-none opacity-40" : ""}`} aria-busy={loading}>
       <h3 className="px-1 text-[13px] font-semibold text-[#102A43]">
-        {rangeName(report.from, report.to)}
-        {compared ? <span className="font-normal text-slate-600">, compared with the time before ({rangeName(report.beforeFrom, report.beforeTo)})</span>
-          : <span className="font-normal text-slate-600">. Nothing to compare with: the time before is further back than Google keeps.</span>}
+        <i className="mr-1.5 inline-block size-2.5 rounded-full bg-accent" />{thisName} <span className="font-normal text-slate-500">({dayCount(days.length)})</span>
+        {compared ? <span className="font-normal text-slate-600"> compared with <i className="mx-1 inline-block size-2.5 rounded-full bg-amber-500" /><b className="font-semibold text-[#102A43]">{otherName}</b> <span className="text-slate-500">({dayCount(before.length)})</span></span>
+          : <span className="font-normal text-slate-600">. Nothing to compare with: the time just before is further back than Google keeps. Choose other dates to compare with above.</span>}
       </h3>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {METRICS.map((t) => {
           const now = sum(days, t.value);
           const c = compared ? change(now, sum(before, t.value)) : { text: "", tone: "plain" as Tone };
-          const colour = c.tone === "good" ? "text-[#3a6729]" : c.tone === "bad" ? "text-rose-700" : "text-slate-800";
+          const colour = TONE[c.tone] ?? TONE.plain;
           const on = t.id === chosen.id;
           // A button: pressing a number puts it on the chart below. The line under the number wraps, as it is too long for one line on a phone.
           return (
@@ -247,7 +322,7 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
           );
         })}
       </div>
-      <p className="px-1 text-xs text-slate-500">Press a number to see it on the chart. What each number means is at the bottom of this page.</p>
+      <p className="px-1 text-xs text-slate-500">Press a number to see it on the chart. “Was” is the number in the dates compared with. What each number means is at the bottom of this page.</p>
 
       <Panel title={`${chosen.label}, ${by === "day" ? "day by day" : by === "week" ? "week by week" : "month by month"}`}>
         {nothing ? (
@@ -255,17 +330,56 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
         ) : (
           <div className="px-5 py-5">
             <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-700">
-              <span><i className="mr-1.5 inline-block h-0.5 w-5 bg-accent align-middle" />{rangeName(report.from, report.to)}: <b>{num(sum(days, chosen.value))}</b></span>
-              {compared && <span><i className="mr-1.5 inline-block w-5 border-t-2 border-dashed border-slate-400 align-middle" />The time before ({rangeName(report.beforeFrom, report.beforeTo)}): <b>{num(sum(before, chosen.value))}</b></span>}
+              <span><i className="mr-1.5 inline-block h-1 w-5 rounded bg-accent align-middle" />{thisName}: <b>{num(sum(days, chosen.value))}</b></span>
+              {compared && <span><i className="mr-1.5 inline-block w-5 border-t-[3px] border-dashed border-amber-500 align-middle" />{otherName}: <b>{num(sum(before, chosen.value))}</b></span>}
             </div>
             {/* On a phone the chart keeps a readable size and slides sideways. */}
             <div className="overflow-x-auto"><div className="min-w-[560px]"><Lines now={points(days, by, chosen.value)} before={points(before, by, chosen.value)} word={chosen.label} /></div></div>
             <p className="mt-2 text-xs text-slate-500">
-              Both lines start from their first day, so the same point on each is the same day into the dates.{by === "week" ? " Each point is 7 days; the last one can be shorter." : ""}
+              Move over the chart, or tap it, to see the numbers for that point. Both lines start from their first day, so the same point on each is the same day into the dates.{by === "week" ? " Each point is 7 days; the last one can be shorter." : ""}
             </p>
           </div>
         )}
       </Panel>
+
+      {compared && (
+        <Panel title="Side by side">
+          <div className="overflow-x-auto">
+            <table className={TABLE}>
+              <thead>
+                <tr>
+                  <th className={TH}>Number</th>
+                  <th className={TH}><i className="mr-1.5 inline-block size-2.5 rounded-full bg-accent" />{thisName}</th>
+                  <th className={TH}><i className="mr-1.5 inline-block size-2.5 rounded-full bg-amber-500" />{otherName}</th>
+                  <th className={TH}>Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {METRICS.map((m) => {
+                  const [now, was] = [sum(days, m.value), sum(before, m.value)];
+                  const gap = now - was;
+                  const pct = was ? Math.round((gap / was) * 100) : null;
+                  return (
+                    <tr key={m.id} className={TR}>
+                      <td className={`${TD} whitespace-nowrap font-semibold text-slate-900`}>{m.label}</td>
+                      <td className={`${TD} font-semibold text-slate-900`}>{num(now)}</td>
+                      <td className={TD}>{num(was)}</td>
+                      <td className={`${TD} whitespace-nowrap font-semibold ${gap > 0 ? TONE.good : gap < 0 ? TONE.bad : "text-slate-500"}`}>
+                        {gap === 0 ? "No change" : `${num(Math.abs(gap))} ${gap > 0 ? "more" : "fewer"}${pct === null ? "" : ` (${gap > 0 ? "up" : "down"} ${Math.abs(pct)}%)`}`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {days.length !== before.length && (
+            <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">
+              The two sets of dates are not the same length ({dayCount(days.length)} against {dayCount(before.length)}), so the longer one has a head start.
+            </p>
+          )}
+        </Panel>
+      )}
 
       {!nothing && (
         <Panel title="Where the views came from">
