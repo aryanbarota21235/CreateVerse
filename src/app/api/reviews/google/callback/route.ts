@@ -2,12 +2,14 @@ import { type NextRequest, NextResponse } from "next/server";
 import { remove } from "@/lib/db";
 import { exchangeGoogleCode } from "@/lib/reviews/business-profile";
 import { assertGoogleInvite, GOOGLE_CONNECT_COOKIE, GOOGLE_CONNECT_PATH, googleRedirectUri, GOOGLE_SCOPE, getClientConnection, readGoogleInvite, readGoogleSession, saveClientConnection } from "@/lib/reviews/google-connections";
+import { assertSearchInvite, saveSearchConnection, SEARCH_SCOPE } from "@/lib/reviews/search-console";
 import { getBusiness } from "@/lib/reviews/store";
 
-function result(connected: boolean) {
+function result(connected: boolean, forSearch = false) {
   const title = connected ? "Google account connected" : "Google connection could not be completed";
   const message = connected
-    ? "CreateVerse can now select your Business Profile. Auto-replies require your separate approval. You can close this tab."
+    ? forSearch ? "CreateVerse can now read your website's Google Search numbers. It cannot change anything. You can close this tab."
+      : "CreateVerse can now select your Business Profile. Auto-replies require your separate approval. You can close this tab."
     : "Open your original connection link and try again, or ask CreateVerse for a new link.";
   const response = new NextResponse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><main style="max-width:38rem;margin:12vh auto;padding:1.5rem;font:1rem system-ui,sans-serif"><h1>${title}</h1><p>${message}</p></main></html>`, {
     status: connected ? 200 : 400,
@@ -23,6 +25,14 @@ export async function GET(request: NextRequest) {
     const code = request.nextUrl.searchParams.get("code");
     if (!code || request.nextUrl.searchParams.get("state") !== session.state) return result(false);
     const invite = readGoogleInvite(session.invite);
+    if (invite.kind === "search") {
+      // Search Console has its own connection, so the Business Profile one (and the listing chosen on it) is never touched.
+      await assertSearchInvite(await getBusiness(invite.businessId), invite);
+      const token = await exchangeGoogleCode(code, session.verifier, googleRedirectUri());
+      if (!token.refresh_token || !token.scope?.split(/\s+/).includes(SEARCH_SCOPE)) return result(false);
+      await saveSearchConnection(await assertSearchInvite(await getBusiness(invite.businessId), invite), invite.version, token.refresh_token);
+      return result(true, true);
+    }
     await assertGoogleInvite(await getBusiness(invite.businessId), invite);
     const token = await exchangeGoogleCode(code, session.verifier, googleRedirectUri());
     if (!token.refresh_token || !token.scope?.split(/\s+/).includes(GOOGLE_SCOPE)) return result(false);

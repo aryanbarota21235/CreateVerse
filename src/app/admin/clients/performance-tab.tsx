@@ -6,7 +6,7 @@ import { ArrowDownRight, ArrowUpRight, Check, Eye, Gauge, Globe, MapPin, Message
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import {
   addDays, addMonthsToFirst, bandOf, dayName, daysBetween, earliestDay, latestDay, leadsOf, monthName, rangeName, scoreOf, sum, viewsOf, wholeMonths,
-  type DayNumbers, type PerformanceExtras, type PerformanceReport,
+  type DayNumbers, type PerformanceExtras, type PerformanceReport, type SearchReport,
 } from "@/lib/reviews/performance-types";
 import { hasReviewReplies, todayIST, type ReviewBusiness } from "@/lib/reviews/types";
 import { Empty, Panel, Problem, TABLE, TD, TH, TR } from "../ui";
@@ -182,6 +182,144 @@ const CHIP_OFF = `${CHIP} bg-[#102A43]/[0.05] text-[#102A43]/80 hover:bg-[#102A4
 const DATE = "h-9 rounded-lg border-0 bg-[#102A43]/[0.05] px-2.5 text-[13px] font-semibold text-[#102A43] outline-none focus:ring-2 focus:ring-[#102A43]/20 [@media(pointer:coarse)]:text-[16px]";
 
 type Own = Range & { cfrom: string; cto: string };
+
+const siteName = (site: string) => site.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+
+/** The client's website in Google Search, from Google Search Console: its own read-only Google connection, made with a link. */
+function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: string; to: string; cfrom: string; cto: string }) {
+  const [search, setSearch] = useState<SearchReport | null>(null);
+  const [error, setError] = useState("");
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const api = `/api/admin/businesses/${b.id}/search-console`;
+  const asked = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++asked.current;
+    try {
+      const res = await fetch(`${api}?from=${from}&to=${to}${cfrom ? `&cfrom=${cfrom}&cto=${cto}` : ""}`, { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as { search?: SearchReport; error?: string } | null;
+      if (mine !== asked.current) return;
+      setSearch(data?.search ?? null);
+      setError(data?.search ? "" : data?.error || "Google Search Console could not be read. Try again.");
+    } catch {
+      if (mine === asked.current) setError("Google Search Console could not be read. Try again.");
+    }
+  }, [api, from, to, cfrom, cto]);
+  useEffect(() => { void load(); }, [load]);
+
+  /** Sends a change, then reads the panel again. */
+  const send = async (method: "POST" | "PATCH" | "DELETE", body?: object) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(api, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+      const data = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok) throw new Error(data?.error || "That did not work. Try again.");
+      if (method === "POST") { setLink(data?.url ?? ""); setCopied(false); } else { setLink(""); await load(); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That did not work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = "Website in Google Search";
+  if (!search) return <Panel title={title}>{error ? <div className="px-5 pb-5"><Problem message={error} /></div> : <p className="px-5 py-6 text-sm text-slate-500">Reading Google Search Console…</p>}</Panel>;
+
+  if (!search.connected) {
+    return (
+      <Panel title={title}>
+        <div className="space-y-3 px-5 py-5 text-[13px] text-slate-600">
+          <p>
+            This shows how often the client’s <b className="text-[#102A43]">website</b> came up in Google Search and was clicked, from Google Search Console.
+            It needs one more permission from Google, read-only, separate from the listing. Whoever has the website in Search Console opens the link once and presses Allow.
+          </p>
+          {!search.configured ? <Problem message="The Google connection keys are not set on this site yet, so a link cannot be made." /> : link ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <input readOnly aria-label="Connection link" value={link} onFocus={(e) => e.target.select()} className={`${DATE} min-w-0 flex-1 font-normal`} />
+              <button type="button" className={CHIP_OFF} onClick={() => { void navigator.clipboard.writeText(link).then(() => setCopied(true)); }}>{copied ? "Copied" : "Copy link"}</button>
+              <a href={link} target="_blank" rel="noreferrer" className={CHIP_ON + " inline-flex items-center"}>Open it myself</a>
+              <button type="button" className={CHIP_OFF} onClick={() => { void load(); }}>I have connected, check</button>
+              <span className="basis-full text-xs text-slate-500">The link works once and for 24 hours.</span>
+            </div>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => { void send("POST"); }} className={`${PRIMARY} h-9 rounded-lg px-4 text-[13px] shadow-none`}>{busy ? "Making the link…" : "Get the connection link"}</button>
+          )}
+          {error && <Problem message={error} />}
+        </div>
+      </Panel>
+    );
+  }
+
+  const { now, before } = search;
+  const rate = (t: { clicks: number; shown: number }) => (t.shown ? (t.clicks / t.shown) * 100 : 0);
+  const tiles = now ? [
+    { label: "Clicks", value: num(now.clicks), moved: before ? change(now.clicks, before.clicks) : null, was: before ? num(before.clicks) : "" },
+    { label: "Times shown", value: num(now.shown), moved: before ? change(now.shown, before.shown) : null, was: before ? num(before.shown) : "" },
+    { label: "Clicks per 100 times shown", value: rate(now).toFixed(1), moved: null, was: before ? rate(before).toFixed(1) : "" },
+    { label: "Average place in results", value: now.position ? now.position.toFixed(1) : "–", moved: null, was: before?.position ? before.position.toFixed(1) : "" },
+  ] : [];
+  const list = (heading: string, rows: SearchReport["queries"], page = false) => (
+    <div className="min-w-0">
+      <p className={`${TAG} px-5 pt-4`}>{heading}</p>
+      {rows.length === 0 ? <p className="px-5 py-3 text-[13px] text-slate-500">Nothing in these dates.</p> : (
+        <ul className="px-5 py-2">
+          {rows.map((r) => (
+            <li key={r.name} className="flex min-w-0 items-center gap-3 border-b border-[#102A43]/[0.05] py-2 last:border-0">
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-900" title={r.name}>{page ? r.name.replace(/^https?:\/\/[^/]+/, "") || "/" : r.name}</span>
+              <span className="shrink-0 text-xs text-slate-500">shown {num(r.shown)} · place {r.position.toFixed(1)}</span>
+              <span className="w-16 shrink-0 text-right text-[13px] font-semibold text-[#102A43]">{num(r.clicks)} <span className="text-xs font-normal text-slate-500">{r.clicks === 1 ? "click" : "clicks"}</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+  return (
+    <Panel title={title} actions={search.site ? <span className="text-xs font-semibold text-slate-500">{siteName(search.site)}</span> : undefined}>
+      {search.problem ? <div className="px-5 pb-2"><Problem message={search.problem} /></div> : !search.site ? (
+        <p className="px-5 pt-5 text-[13px] text-slate-600">{search.sites.length ? "This Google account has more than one website. Choose the client’s website below." : "This Google account has no website in Search Console. Add and verify the website there, or connect another Google account."}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-px bg-[#102A43]/[0.06] lg:grid-cols-4">
+            {tiles.map((t) => {
+              const Icon = t.moved ? WAY[t.moved.way].icon : Minus;
+              return (
+                <div key={t.label} className="min-w-0 bg-white px-5 py-4">
+                  <p className="flex flex-wrap items-center gap-2 text-[26px] font-semibold leading-none tracking-tight text-[#102A43]">
+                    {t.value}
+                    {t.moved && <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${WAY[t.moved.way].pill}`}><Icon size={12} />{t.moved.text}</span>}
+                  </p>
+                  <p className="mt-1.5 text-[13px] font-semibold text-[#102A43]">{t.label}</p>
+                  {t.was && <p className="text-xs text-slate-500">was {t.was}</p>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-1 border-t border-[#102A43]/[0.06] lg:grid-cols-2">
+            {list("What people searched", search.queries)}
+            {list("Pages they landed on", search.pages, true)}
+          </div>
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">
+        {search.sites.length > 1 && (
+          <select aria-label="Client’s website" value={search.site} disabled={busy} onChange={(e) => { void send("PATCH", { site: e.target.value }); }} className={`${DATE} h-8 max-w-full text-xs`}>
+            {!search.site && <option value="">Choose the website</option>}
+            {search.sites.map((s) => <option key={s} value={s}>{siteName(s)}</option>)}
+          </select>
+        )}
+        <span className="min-w-0 flex-1">Counted by Google on the website, about two days behind. A lower “place” is better: 1 is the top result.</span>
+        <button type="button" disabled={busy} className="font-semibold text-rose-700 hover:underline disabled:opacity-60"
+          onClick={() => { if (window.confirm("Remove the Google Search Console connection for this client? The listing connection stays.")) void send("DELETE"); }}>
+          Remove connection
+        </button>
+      </div>
+      {error && <div className="px-5 pb-4"><Problem message={error} /></div>}
+    </Panel>
+  );
+}
 
 /** The slower parts of the page: each month on its own, the reviews, what the listing is missing, and the searched words that moved. */
 function More({ b, extras, error }: { b: ReviewBusiness; extras: PerformanceExtras | null; error: string }) {
@@ -618,6 +756,8 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
         </Panel>
 
         <More b={b} extras={extras} error={extrasError} />
+
+        <WebsiteSearch b={b} from={report.from} to={report.to} cfrom={report.beforeFrom} cto={report.beforeTo} />
 
         <details className={`${CARD} group`}>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-[15px] font-semibold tracking-tight text-[#102A43] [&::-webkit-details-marker]:hidden">

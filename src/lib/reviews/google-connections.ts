@@ -18,6 +18,8 @@ interface Connection extends db.Doc {
 }
 
 interface Invite {
+  /** "search" is a link for Google Search Console; without it the link is for the Business Profile. */
+  kind?: "search";
   businessId: string;
   enrollmentId: string;
   version: string | null;
@@ -93,13 +95,13 @@ export async function createGoogleInvite(business: ReviewBusiness) {
 export const readGoogleInvite = (token: string) => readSigned<Invite>(token, "google-invite");
 export const readGoogleSession = (token: string) => readSigned<GoogleSession>(token, "google-session");
 
-export function googleAuthorization(invite: string) {
+export function googleAuthorization(invite: string, scope = GOOGLE_SCOPE) {
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const cookie = signed({ invite, state, verifier, expires: Date.now() + SESSION_SECONDS * 1000 }, "google-session");
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
-    client_id: process.env.GBP_CLIENT_ID ?? "", redirect_uri: googleRedirectUri(), scope: GOOGLE_SCOPE,
+    client_id: process.env.GBP_CLIENT_ID ?? "", redirect_uri: googleRedirectUri(), scope,
     access_type: "offline", response_type: "code", prompt: "consent select_account", state,
     code_challenge_method: "S256", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
   }).toString();

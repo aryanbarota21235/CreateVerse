@@ -142,6 +142,7 @@ export async function deleteBusiness(id: string) {
   await db.remove("businesses", id);
   await db.remove("google-reply-settings", id);
   await db.remove("google-reply-connections", id);
+  await db.remove("search-console-connections", id);
   await db.removeWhere("google-reply-log", "businessId", id);
   await db.removeWhere("google-posts", "businessId", id);
   await db.removeWhere("meta-connections", "businessId", id);

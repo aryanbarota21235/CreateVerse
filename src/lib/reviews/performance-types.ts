@@ -154,3 +154,21 @@ export interface PerformanceExtras {
   listing: ListingHealth | null; listingProblem: string;
   moves: WordMove[]; movesMonth: string; movesProblem: string;
 }
+
+// ---------- Google Search Console: the client's website in Google Search ----------
+
+export interface SearchTotals { clicks: number; shown: number; position: number }
+export interface SearchRow extends SearchTotals { name: string }
+export interface SearchReport {
+  /** The site's Google keys are set, so a connection link can be made. */
+  configured: boolean;
+  connected: boolean;
+  /** The websites the connected Google account has in Search Console, and the one used for this client ("" until chosen). */
+  sites: string[];
+  site: string;
+  now: SearchTotals | null;
+  before: SearchTotals | null;
+  queries: SearchRow[];
+  pages: SearchRow[];
+  problem: string;
+}

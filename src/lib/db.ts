@@ -11,7 +11,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * in .data/db.json instead. Vercel's filesystem is read-only, so there the keys are required.
  */
 
-export type Collection = "businesses" | "events" | "plans" | "signups" | "payments" | "enquiries" | "suggestions" | "daily" | "categories" | "library" | "meta" | "google-reply-settings" | "google-reply-connections" | "google-reply-log" | "google-posts" | "google-post-photos" | "google-photo-library" | "meta-connections";
+export type Collection = "businesses" | "events" | "plans" | "signups" | "payments" | "enquiries" | "suggestions" | "daily" | "categories" | "library" | "meta" | "google-reply-settings" | "google-reply-connections" | "google-reply-log" | "google-posts" | "google-post-photos" | "google-photo-library" | "meta-connections" | "search-console-connections";
 
 export interface Doc {
   id: string;
@@ -177,7 +177,7 @@ export async function saveGoogleReplySettings<T extends Doc & { version: string;
   id: string,
   data: Omit<T, "id" | "createdAt">,
   expectedVersion?: string,
-  collection: "google-reply-settings" | "google-reply-connections" = "google-reply-settings",
+  collection: "google-reply-settings" | "google-reply-connections" | "search-console-connections" = "google-reply-settings",
 ): Promise<"saved" | "changed" | "location-taken"> {
   const s = supabase();
   if (s) {

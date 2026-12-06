@@ -1,0 +1,111 @@
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
+import { BadInput } from "@/lib/admin-api";
+import * as db from "@/lib/db";
+import { googleAccessToken, GoogleRequestError, googleRequest } from "./business-profile";
+import { appOrigin, clientGoogleConfigured, GOOGLE_CONNECT_PATH, key, readGoogleInvite, signed } from "./google-connections";
+import type { SearchReport, SearchRow, SearchTotals } from "./performance-types";
+import type { ReviewBusiness } from "./types";
+
+/*
+ * Google Search Console for a client's website: how often the site showed in Google Search and was clicked.
+ * It has its own Google connection (read-only), kept apart from the Business Profile one, so connecting or
+ * removing it never disturbs the listing, the replies or the posts.
+ */
+
+export const SEARCH_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+const COLLECTION = "search-console-connections";
+const API = "https://www.googleapis.com/webmasters/v3";
+const LINK_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+interface SearchConnection extends db.Doc { version: string; encryptedToken: string; site: string }
+type Invite = ReturnType<typeof readGoogleInvite>;
+
+const connectionFor = (business: ReviewBusiness) => db.get<SearchConnection>(COLLECTION, business.id);
+
+export async function createSearchInvite(business: ReviewBusiness) {
+  if (!clientGoogleConfigured()) throw new BadInput("The Google connection is not set up on this site yet (the Google OAuth keys and GBP_CONNECTION_SECRET).");
+  const current = await connectionFor(business);
+  const invite = signed({ kind: "search" as const, businessId: business.id, enrollmentId: "", version: current?.version ?? null, expires: Date.now() + LINK_LIFETIME_MS }, "google-invite");
+  const url = new URL(`${GOOGLE_CONNECT_PATH}/start`, appOrigin());
+  url.searchParams.set("invite", invite);
+  return url.href;
+}
+
+/** A link works once: it is tied to the connection as it was when the link was made. */
+export async function assertSearchInvite(business: ReviewBusiness | null, invite: Invite) {
+  if (!business || invite.kind !== "search" || business.id !== invite.businessId) throw new Error("This client's Google connection is unavailable.");
+  if (((await connectionFor(business))?.version ?? null) !== invite.version) throw new Error("This link was already used. Ask CreateVerse for a new link.");
+  return business;
+}
+
+export async function saveSearchConnection(business: ReviewBusiness, expectedVersion: string | null, refreshToken: string) {
+  const version = randomUUID();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key("search-console-token"), iv);
+  cipher.setAAD(Buffer.from(`${business.id}:${version}`));
+  const ciphertext = Buffer.concat([cipher.update(refreshToken, "utf8"), cipher.final()]);
+  const encryptedToken = [iv, cipher.getAuthTag(), ciphertext].map((part) => part.toString("base64url")).join(".");
+  const result = await db.saveGoogleReplySettings<SearchConnection>(business.id, { version, encryptedToken, site: "" }, expectedVersion ?? undefined, COLLECTION);
+  if (result !== "saved") throw new Error("The Google connection changed. Try again.");
+}
+
+function refreshToken(connection: SearchConnection) {
+  const [iv, tag, ciphertext] = connection.encryptedToken.split(".");
+  const decipher = createDecipheriv("aes-256-gcm", key("search-console-token"), Buffer.from(iv, "base64url"));
+  decipher.setAAD(Buffer.from(`${connection.id}:${connection.version}`));
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString("utf8");
+}
+
+export const removeSearchConnection = (business: ReviewBusiness) => db.remove(COLLECTION, business.id);
+
+/** Remembers which of the account's websites belongs to this client. */
+export async function chooseSearchSite(business: ReviewBusiness, site: string) {
+  if (!(await connectionFor(business))) throw new BadInput("Connect Google Search Console first.");
+  await db.update<SearchConnection>(COLLECTION, business.id, { site });
+}
+
+function problem(e: unknown) {
+  if (e instanceof GoogleRequestError) {
+    if (/SERVICE_DISABLED|has not been used|is disabled/i.test(e.detail)) {
+      return "Google Search Console is not turned on yet. In Google Cloud, open the project used for the Google connection → APIs & Services → Library, turn on “Google Search Console API”, wait a few minutes and reload.";
+    }
+    if (e.status === 403) return `Google did not allow reading this website. The connected Google account must have the site in Search Console. (${e.detail || "HTTP 403"})`;
+    if (e.status === 429) return "Google is asking us to slow down. Try again in a minute.";
+  }
+  return e instanceof Error ? e.message.replace("Google Business Profile", "Google Search Console") : "Google Search Console could not be read. Try again.";
+}
+
+/** "sc-domain:example.com" and "https://www.example.com/" both read as "example.com". */
+export const siteName = (site: string) => site.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+
+type ApiRow = { keys?: string[]; clicks?: number; impressions?: number; ctr?: number; position?: number };
+
+/** Clicks and times shown in Google Search for the client's website between two days, with the dates compared with, and the top searches and pages. */
+export async function searchReport(business: ReviewBusiness, range: { from: string; to: string; cfrom: string; cto: string }): Promise<SearchReport> {
+  const empty: SearchReport = { configured: clientGoogleConfigured(), connected: false, sites: [], site: "", now: null, before: null, queries: [], pages: [], problem: "" };
+  const connection = empty.configured ? await connectionFor(business) : null;
+  if (!connection) return empty;
+  const report: SearchReport = { ...empty, connected: true };
+  try {
+    const token = await googleAccessToken(refreshToken(connection));
+    const signal = AbortSignal.timeout(30_000);
+    const listed = await googleRequest<{ siteEntry?: { siteUrl: string; permissionLevel?: string }[] }>(token, `${API}/sites`, signal);
+    report.sites = (listed.siteEntry ?? []).filter((s) => s.permissionLevel !== "siteUnverifiedUser").map((s) => s.siteUrl).sort();
+    report.site = report.sites.includes(connection.site) ? connection.site : report.sites.length === 1 ? report.sites[0] : "";
+    if (!report.site) return report;
+
+    const ask = (from: string, to: string, dimension?: "query" | "page") =>
+      googleRequest<{ rows?: ApiRow[] }>(token, `${API}/sites/${encodeURIComponent(report.site)}/searchAnalytics/query`, signal, {
+        method: "POST", body: JSON.stringify({ startDate: from, endDate: to, ...(dimension ? { dimensions: [dimension], rowLimit: 10 } : {}) }),
+      }).then((data) => data.rows ?? []);
+    const totals = (rows: ApiRow[]): SearchTotals => ({ clicks: rows[0]?.clicks ?? 0, shown: rows[0]?.impressions ?? 0, position: rows[0]?.position ?? 0 });
+    const named = (rows: ApiRow[]): SearchRow[] => rows.map((r) => ({ name: r.keys?.[0] ?? "", clicks: r.clicks ?? 0, shown: r.impressions ?? 0, position: r.position ?? 0 }));
+    const [now, before, queries, pages] = await Promise.all([
+      ask(range.from, range.to), range.cfrom ? ask(range.cfrom, range.cto) : null, ask(range.from, range.to, "query"), ask(range.from, range.to, "page"),
+    ]);
+    return { ...report, now: totals(now), before: before ? totals(before) : null, queries: named(queries), pages: named(pages) };
+  } catch (e) {
+    return { ...report, problem: problem(e) };
+  }
+}

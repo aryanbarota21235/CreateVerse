@@ -40,7 +40,7 @@ export function exchangeGoogleCode(code: string, verifier: string, redirectUri: 
   return exchangeGoogleToken({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirectUri });
 }
 
-async function googleRequest<T>(accessToken: string, url: string, signal: AbortSignal, init?: RequestInit): Promise<T> {
+export async function googleRequest<T>(accessToken: string, url: string, signal: AbortSignal, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
