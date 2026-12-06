@@ -57,7 +57,7 @@ export default function PostedReplies({ business }: { business: ReviewBusiness }
         {shown.map((r) => (
           <li key={r.id} className="rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.08]">
             <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-semibold text-amber-500" aria-label={`${r.stars} stars`}>{"★".repeat(r.stars)}<span className="text-slate-200" aria-hidden>{"★".repeat(5 - r.stars)}</span></span>
+              <span className="font-semibold text-amber-500" aria-label={`${r.stars} ${r.stars === 1 ? "star" : "stars"}`}>{"★".repeat(r.stars)}<span className="text-slate-200" aria-hidden>{"★".repeat(5 - r.stars)}</span></span>
               <span className="font-semibold text-[#102A43]">{r.reviewer || "Google user"}</span>
               <span className="text-xs text-slate-500">reviewed {day(r.reviewedAt)}</span>
             </div>

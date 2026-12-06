@@ -65,7 +65,7 @@ export async function withCategory(b: ReviewBusiness): Promise<WithCategory> {
   const own = commaList(b.services);
   return {
     ...b,
-    keyword: keywordsFor(b.keyword, cat).join(", "),
+    keyword: keywordsFor(b.keyword, cat, b.category).join(", "),
     catHint: cat?.hint ?? "",
     catLibrary: cat?.library ?? "",
     serviceList: own.length ? own : commaList(cat?.services),

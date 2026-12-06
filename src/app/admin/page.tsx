@@ -3,8 +3,9 @@ import { AlarmClock, ImagePlus, Inbox, ListChecks, MessageSquareReply } from "lu
 import { listEnquiries, listSignups } from "@/lib/admin-data";
 import { allPostedReplies } from "@/lib/reviews/auto-replies";
 import { listPayments } from "@/lib/reviews/store";
-import { hasPosts, hasReviewReplies, inr, serviceNames, servicesOfOffering } from "@/lib/reviews/types";
-import { dueOf, istDay, loadBoard, plural, postsState, short, waitingPosts } from "./board";
+import { channelOf, type GooglePost } from "@/lib/reviews/posts-types";
+import { hasPosts, hasReviewReplies, hasSocial, inr, serviceNames, servicesOfOffering, type ReviewBusiness } from "@/lib/reviews/types";
+import { dueOf, istDay, loadBoard, plural, postsState, short, socialState, waitingPosts } from "./board";
 import { clientPath } from "./clients/parts";
 import { About, PageHead, Panel, Pill, Tile, TABLE, TD, TH, TR, fmtDate, type Tone } from "./kit";
 
@@ -20,7 +21,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 /* Everything that needs the team today, across every client and service. */
 export default async function Today() {
   const [board, signups, enquiries, payments, replyLog] = await Promise.all([loadBoard(), listSignups(), listEnquiries(), listPayments(), allPostedReplies()]);
-  const { businesses, replyStatuses, google, postsBy, needs, today } = board;
+  const { businesses, replyStatuses, google, meta, postsBy, socialBy, needs, today } = board;
   const nameOf = new Map(businesses.map((b) => [b.id, b.name]));
   const onDay = (iso: string | null) => Boolean(iso) && istDay(iso as string) === today;
 
@@ -28,18 +29,26 @@ export default async function Today() {
   const todos = businesses.flatMap((b) => needs[b.id].map((need) => ({ b, need })));
   const todoClients = businesses.filter((b) => needs[b.id].length).length;
 
-  // Google posts. Only clients whose posts can go out (connected, listing chosen, paid) count as due or coming up;
+  // Posts, of both kinds. Only clients whose posts can go out (connected and paid) count as due or coming up;
   // the rest are held, and each of those clients is already in Needs you.
-  const withPosts = businesses.filter(hasPosts);
-  const canPost = new Set(withPosts.filter((b) => postsState(b, google[b.id], [], today).on).map((b) => b.id));
-  const posts = withPosts.filter((b) => canPost.has(b.id)).flatMap((b) => postsBy[b.id] ?? []);
-  const held = waitingPosts(withPosts.filter((b) => !canPost.has(b.id)).flatMap((b) => postsBy[b.id] ?? [])).length;
   const paidUntilOf = new Map(businesses.map((b) => [b.id, b.paidUntil]));
-  const sentToday = posts.filter((p) => p.status === "posted" && onDay(p.postedAt));
-  const failedDue = posts.filter((p) => p.status === "failed" && p.date <= today);
-  const waiting = waitingPosts(posts);
-  const waitingDue = waiting.filter((p) => p.date <= today);
-  const due = sentToday.length + failedDue.length + waitingDue.length;
+  function postRun(clients: ReviewBusiness[], canSend: (b: ReviewBusiness) => boolean, by: Record<string, GooglePost[]>) {
+    const sending = clients.filter(canSend).flatMap((b) => by[b.id] ?? []);
+    // Sent is sent: a post that went out today counts even if the client was disconnected or ran out since.
+    const sentToday = clients.flatMap((b) => by[b.id] ?? []).filter((p) => p.status === "posted" && onDay(p.postedAt));
+    const failedDue = sending.filter((p) => p.status === "failed" && p.date <= today);
+    const waiting = waitingPosts(sending);
+    const waitingDue = waiting.filter((p) => p.date <= today);
+    const due = sentToday.length + failedDue.length + waitingDue.length;
+    const result: [Tone, string] = failedDue.length ? ["bad", `${failedDue.length} failed`] : !due ? ["plain", "Nothing due"] : waitingDue.length ? ["plain", "Not run yet today"] : ["good", "No problems"];
+    return { sentToday, waiting, due, result, held: waitingPosts(clients.filter((b) => !canSend(b)).flatMap((b) => by[b.id] ?? [])).length };
+  }
+  const googleRun = postRun(businesses.filter(hasPosts), (b) => postsState(b, google[b.id], [], today).on, postsBy);
+  const socialRun = postRun(businesses.filter(hasSocial), (b) => socialState(b, meta[b.id], [], today).on, socialBy);
+  const sentToday = googleRun.sentToday.length + socialRun.sentToday.length;
+  const due = googleRun.due + socialRun.due;
+  const waiting = waitingPosts([...googleRun.waiting, ...socialRun.waiting]);
+  const held = googleRun.held + socialRun.held;
 
   // Auto-replies.
   const repliesToday = replyLog.filter((r) => nameOf.has(r.businessId) && onDay(r.createdAt));
@@ -74,14 +83,13 @@ export default async function Today() {
 
   const longDate = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date());
   const replyResult: [Tone, string] = checkFailed ? ["bad", `${plural(checkFailed, "check")} failed`] : !replying.length ? ["plain", "Nothing to check"] : checkedToday < replying.length ? ["plain", "Not run yet today"] : ["good", "No problems"];
-  const postResult: [Tone, string] = failedDue.length ? ["bad", `${failedDue.length} failed`] : !due ? ["plain", "Nothing due"] : waitingDue.length ? ["plain", "Not run yet today"] : ["good", "No problems"];
 
   return (
     <>
       <PageHead title="Today" sub={`${longDate}. Everything that needs the team, across every client and service.`} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Tile label="Things to do" value={todos.length} sub={todos.length ? `Across ${plural(todoClients, "client")}` : "Nothing needs you"} icon={ListChecks} tone={todos.length ? "warn" : "plain"} href="#needs" />
-        <Tile label="Posts sent today" value={sentToday.length} sub={due ? `Of ${due} due, at about 10 a.m.` : "None due today"} icon={ImagePlus} />
+        <Tile label="Posts sent today" value={sentToday} sub={due ? `Of ${due} due, at about 10 a.m.` : "None due today"} icon={ImagePlus} />
         <Tile label="Replies posted today" value={repliesToday.length} sub={repliesToday.length ? `For ${plural(replyClients, "client")}` : `${plural(replying.length, "client")} auto-replying`} icon={MessageSquareReply} />
         <Tile label="Payments due in 7 days" value={expiring} sub={overdue ? `Plus ${overdue}` : "None overdue"} icon={AlarmClock} tone={expiring || overdue ? "warn" : "plain"} href="#payments" />
         <Tile label="Leads waiting" value={leads.length} sub="Waiting for a call" icon={Inbox} tone={leads.length ? "brand" : "plain"} href="/admin/leads" />
@@ -123,12 +131,14 @@ export default async function Today() {
                   <td className={`${TD} whitespace-nowrap`}>{plural(repliesToday.length, "reply", "replies")} posted</td>
                   <td className={TD}><Pill tone={replyResult[0]}>{replyResult[1]}</Pill></td>
                 </tr>
-                <tr className={TR}>
-                  <td className={TD}><About what="posts" /></td>
-                  <td className={`${TD} whitespace-nowrap`}>{plural(due, "post")} due</td>
-                  <td className={`${TD} whitespace-nowrap`}>{sentToday.length} sent to Google</td>
-                  <td className={TD}><Pill tone={postResult[0]}>{postResult[1]}</Pill></td>
-                </tr>
+                {([["posts", googleRun, "sent to Google"], ["social", socialRun, "sent"]] as const).map(([service, run, sent]) => (
+                  <tr key={service} className={TR}>
+                    <td className={TD}><About what={service} /></td>
+                    <td className={`${TD} whitespace-nowrap`}>{plural(run.due, "post")} due</td>
+                    <td className={`${TD} whitespace-nowrap`}>{run.sentToday.length} {sent}</td>
+                    <td className={TD}><Pill tone={run.result[0]}>{run.result[1]}</Pill></td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -140,7 +150,7 @@ export default async function Today() {
           ) : (
             <div className="overflow-x-auto">
               <table className={TABLE}>
-                <thead><tr><th className={TH}>Date</th><th className={TH}>Client</th><th className={TH}>Post</th></tr></thead>
+                <thead><tr><th className={TH}>Date</th><th className={TH}>Client</th><th className={TH}>Goes to</th><th className={TH}>Post</th></tr></thead>
                 <tbody>
                   {waiting.slice(0, 6).map((p) => (
                     <tr key={p.id} className={TR}>
@@ -148,7 +158,8 @@ export default async function Today() {
                         {p.date === today ? "Today" : dayMonth(p.date)}
                         {p.date > (paidUntilOf.get(p.businessId) ?? "") && <div className="text-xs font-semibold text-amber-700">Only if renewed</div>}
                       </td>
-                      <td className={`${TD} whitespace-nowrap`}><Link href={clientPath(p.businessId, "posts")} className={LINK}>{nameOf.get(p.businessId)}</Link></td>
+                      <td className={`${TD} whitespace-nowrap`}><Link href={clientPath(p.businessId, channelOf(p) === "social" ? "social" : "posts")} className={LINK}>{nameOf.get(p.businessId)}</Link></td>
+                      <td className={`${TD} whitespace-nowrap`}><About what={channelOf(p) === "social" ? "social" : "posts"} /></td>
                       <td className={`${TD} text-slate-600`}>{p.text ? `“${short(p.text, 48)}”` : <span className="text-slate-400">Photo only</span>}</td>
                     </tr>
                   ))}

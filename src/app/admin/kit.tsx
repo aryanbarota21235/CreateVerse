@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ImagePlus, IndianRupee, MessageSquareReply, QrCode } from "lucide-react";
+import { ImagePlus, IndianRupee, MessageSquareReply, QrCode, Share2 } from "lucide-react";
 import { CARD } from "@/lib/reviews/look";
 import { SERVICE_NAME, type Service } from "@/lib/reviews/types";
 
@@ -51,7 +51,7 @@ export function Dot({ tone = "plain", label }: { tone?: Tone; label: string }) {
   return <span role="img" aria-label={label} title={label} className={`inline-block size-2 shrink-0 rounded-full ${DOT[tone]}`} />;
 }
 
-const ABOUT_ICON = { qr: QrCode, replies: MessageSquareReply, posts: ImagePlus, payment: IndianRupee };
+const ABOUT_ICON = { qr: QrCode, replies: MessageSquareReply, posts: ImagePlus, social: Share2, payment: IndianRupee };
 
 /** A service (or "Payment") named with its icon, the same wherever a row is about one. */
 export function About({ what }: { what: Service | "payment" }) {

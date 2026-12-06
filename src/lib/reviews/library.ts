@@ -60,6 +60,7 @@ export const FAMILY_OF: Record<string, Family> = {
   "Laptop Repair": "laptop",
   "Mobile Repair": "mobile",
   "TV Repair": "tv",
+  "Printing & Signage": "general",
   Other: "general",
   // Combined names used before categories were split.
   "Restaurant / Café": "food",

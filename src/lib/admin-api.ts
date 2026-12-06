@@ -87,8 +87,6 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
     v.languages = list.length ? list : ["English"];
   }
   if (has("city")) v.city = str(b.city, 80);
-  if (has("highlights")) v.highlights = str(b.highlights, 400);
-  if (has("keyword")) v.keyword = str(b.keyword, 200);
   if (has("services")) v.services = cleanList(b.services, 600);
   if (has("tagline")) v.tagline = str(b.tagline, 60);
   if (has("placeId")) v.placeId = str(b.placeId, 200);

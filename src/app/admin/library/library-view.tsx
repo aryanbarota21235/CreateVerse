@@ -163,8 +163,8 @@ function Editor({ type, usedBy, onDirty, onRename }: { type: LibraryType; usedBy
           <p className="font-semibold text-[#102A43]">{RATING_NOTE[rating]}</p>
           <p className="mt-1">
             Placeholders: <code className="font-semibold">{"{name}"}</code> business name, <code className="font-semibold">{"{city}"}</code> city,{" "}
-            <code className="font-semibold">{"{kw}"}</code> a keyword, <code className="font-semibold">{"{thing}"}</code> one of its highlights. A line is
-            skipped for a client who has no value for its placeholder. Keep lines to one or two sentences; write at least 6 per rating.
+            <code className="font-semibold">{"{kw}"}</code> one of the category&apos;s keywords. A line is
+            skipped for a client who has no value for its placeholder; lines with <code className="font-semibold">{"{thing}"}</code> are never used now. Keep lines to one or two sentences; write at least 6 per rating.
           </p>
         </div>
 

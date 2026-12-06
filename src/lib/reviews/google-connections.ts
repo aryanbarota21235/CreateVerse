@@ -31,23 +31,23 @@ interface GoogleSession {
   expires: number;
 }
 
-function key(purpose: string) {
+export function key(purpose: string) {
   const secret = process.env.GBP_CONNECTION_SECRET;
   if (!secret || secret.length < 32) throw new Error("Set a random GBP_CONNECTION_SECRET of at least 32 characters.");
   return createHmac("sha256", secret).update(purpose).digest();
 }
 
 export const clientGoogleConfigured = () => googleOAuthConfigured() && (process.env.GBP_CONNECTION_SECRET?.length ?? 0) >= 32;
-const origin = () => new URL(process.env.GBP_APP_ORIGIN || site.url).origin;
-export const googleRedirectUri = () => new URL(`${GOOGLE_CONNECT_PATH}/callback`, origin()).href;
+export const appOrigin = () => new URL(process.env.GBP_APP_ORIGIN || site.url).origin;
+export const googleRedirectUri = () => new URL(`${GOOGLE_CONNECT_PATH}/callback`, appOrigin()).href;
 
-function signed(value: Invite | GoogleSession, purpose: string) {
+export function signed<T extends { expires: number }>(value: T, purpose: string) {
   const payload = Buffer.from(JSON.stringify(value)).toString("base64url");
   const mac = createHmac("sha256", key(purpose)).update(payload).digest("base64url");
   return `${payload}.${mac}`;
 }
 
-function readSigned<T extends { expires: number }>(token: string, purpose: string): T {
+export function readSigned<T extends { expires: number }>(token: string, purpose: string): T {
   const [payload, signature, extra] = token.split(".");
   if (!payload || !signature || extra !== undefined || token.length > 3000) throw new Error("This Google connection link is invalid.");
   const expected = createHmac("sha256", key(purpose)).update(payload).digest();
@@ -85,7 +85,7 @@ export async function createGoogleInvite(business: ReviewBusiness) {
   if (!clientGoogleConfigured() || !business.replyEnrollmentId) throw new Error("Configure client OAuth first.");
   const current = await getClientConnection(business);
   const invite = signed({ businessId: business.id, enrollmentId: business.replyEnrollmentId, version: current?.version ?? null, expires: Date.now() + LINK_LIFETIME_MS }, "google-invite");
-  const url = new URL(`${GOOGLE_CONNECT_PATH}/start`, origin());
+  const url = new URL(`${GOOGLE_CONNECT_PATH}/start`, appOrigin());
   url.searchParams.set("invite", invite);
   return url.href;
 }

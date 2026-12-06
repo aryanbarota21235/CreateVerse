@@ -1,5 +1,5 @@
 import * as db from "@/lib/db";
-import { offeringOf, servicesOfOffering, type Enquiry, type Plan, type Signup } from "@/lib/reviews/types";
+import { WEBSITE_SERVICES, offeringOf, servicesOfOffering, type Enquiry, type Plan, type Signup } from "@/lib/reviews/types";
 
 /* Plans, review sign-ups and website enquiries, on the shared document store. */
 
@@ -13,9 +13,9 @@ const normalizePlan = (p: Plan): Plan => {
 
 export const listPlans = async () => (await db.list<Plan>("plans")).map(normalizePlan);
 
-/** Plans on sale on the website: every plan marked "show on website", whatever mix of services it covers. */
+/** Plans on sale on the website: every live plan made only of services the website sells (Instagram and Facebook is not one yet). */
 export async function listActivePlans(): Promise<Plan[]> {
-  return (await listPlans()).filter((p) => p.active).sort((a, b) => a.priceInr - b.priceInr);
+  return (await listPlans()).filter((p) => p.active && p.services.every((s) => WEBSITE_SERVICES.includes(s))).sort((a, b) => a.priceInr - b.priceInr);
 }
 
 export const createPlan = (p: Omit<Plan, "id" | "createdAt">) => db.insert<Plan>("plans", p);
@@ -37,17 +37,3 @@ export const createEnquiry = (e: Omit<Enquiry, "id" | "createdAt">) => db.insert
 export const updateEnquiry = (id: string, e: Partial<Omit<Enquiry, "id" | "createdAt">>) => db.update<Enquiry>("enquiries", id, e);
 export const deleteEnquiry = (id: string) => db.remove("enquiries", id);
 
-// ---------- Make.com notification (same webhook the site's enquiry forms use) ----------
-
-export async function notifyTeam(payload: Record<string, unknown>) {
-  const url = process.env.MAKE_WEBHOOK_URL || "https://hook.eu1.make.com/cbyanw6vlwgsn0sq9mu10vkfipajqdyb";
-  try {
-    await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "CreateVerse-Lead-Engine/1.0" },
-      body: JSON.stringify(payload),
-    });
-  } catch (e) {
-    console.error("[admin] Make.com webhook failed", e instanceof Error ? e.message : e);
-  }
-}

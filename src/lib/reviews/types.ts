@@ -52,14 +52,17 @@ export const MAX_LANGUAGES = 6;
 export const CLIENT_OFFERINGS = ["qr", "replies", "posts", "both", "qr-posts", "replies-posts", "all"] as const;
 export type ClientOffering = (typeof CLIENT_OFFERINGS)[number];
 
-/** What a client can take. Any mix: one, two or all three. */
-export const SERVICES = ["qr", "replies", "posts"] as const;
+/** What a client can take, in any mix. */
+export const SERVICES = ["qr", "replies", "posts", "social"] as const;
 export type Service = (typeof SERVICES)[number];
-export const SERVICE_NAME: Record<Service, string> = { qr: "Review QR", replies: "Auto-replies", posts: "Google posts" };
+export const SERVICE_NAME: Record<Service, string> = { qr: "Review QR", replies: "Auto-replies", posts: "Google posts", social: "Instagram and Facebook" };
+/** Sold on the website's sign-up form. Instagram and Facebook is set up from the admin only, for now. */
+export const WEBSITE_SERVICES: readonly Service[] = ["qr", "replies", "posts"];
 export const SERVICE_BLURB: Record<Service, string> = {
   qr: "Counter QR that gets customers posting Google reviews.",
   replies: "A reply to every new Google review, every day.",
   posts: "Posts on the Google listing, made and scheduled by us.",
+  social: "Posts on their Instagram and Facebook Page, made and scheduled by us.",
 };
 const OFFERING_SERVICES: Record<ClientOffering, Service[]> = {
   qr: ["qr"], replies: ["replies"], posts: ["posts"], both: ["qr", "replies"],
@@ -125,6 +128,8 @@ type Sold = Pick<ReviewBusiness, "sold">;
 export const hasReviewQr = (b: Sold) => b.sold.includes("qr");
 export const hasReviewReplies = (b: Sold) => b.sold.includes("replies");
 export const hasPosts = (b: Sold) => b.sold.includes("posts");
+/** Posts on the client's Instagram and Facebook Page, through their own Facebook sign-in. */
+export const hasSocial = (b: Sold) => b.sold.includes("social");
 /** Auto-replies and Google posts both work through the client's own Google account and listing. */
 export const usesGoogle = (b: Sold) => hasReviewReplies(b) || hasPosts(b);
 

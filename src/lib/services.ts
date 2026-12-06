@@ -264,7 +264,7 @@ export const services: Service[] = [
   },
   {
     slug: "google-review-qr",
-    // Kept as is: the enquiry form sends this name to Make.com, the same as the sign-up form does.
+    // Kept as is: enquiries about this service are saved under this name in the admin's Leads.
     name: "Google Review QR System",
     shortName: "Google Review QR",
     tagline: "More genuine Google reviews, and every one answered.",

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, ImagePlus, ListChecks, MessageSquareReply, Plus, QrCode, Search, Store } from "lucide-react";
+import { ChevronRight, ImagePlus, ListChecks, MessageSquareReply, Plus, QrCode, Search, Share2, Store } from "lucide-react";
 import { PRIMARY } from "@/lib/reviews/look";
 import { isPaidUp, type Plan, type ReviewBusiness, type Subscription } from "@/lib/reviews/types";
 import { REPLY_STATUS_TONE as REPLY_TONE, type ReplyStatus } from "@/lib/reviews/replies-types";
@@ -20,18 +20,20 @@ export type ClientRow = {
   qr: (Word & { live: boolean; rated: number; sent: number }) | null;
   replies: ReplyStatus | null;
   posts: (Word & { on: boolean }) | null;
+  social: (Word & { on: boolean }) | null;
   due: Word & { sub: Subscription };
   plan: string;
 };
 
-const FILTERS = ["all", "qr", "replies", "posts", "todo"] as const;
+const FILTERS = ["all", "qr", "replies", "posts", "social", "todo"] as const;
 type Filter = (typeof FILTERS)[number];
-const FILTER_NAME: Record<Filter, string> = { all: "All", qr: "Review QR", replies: "Auto-replies", posts: "Google posts", todo: "Needs you" };
+const FILTER_NAME: Record<Filter, string> = { all: "All", qr: "Review QR", replies: "Auto-replies", posts: "Google posts", social: "Instagram and Facebook", todo: "Needs you" };
 const SHOWS: Record<Filter, (r: ClientRow) => boolean> = {
   all: () => true,
   qr: (r) => Boolean(r.qr),
   replies: (r) => Boolean(r.replies),
   posts: (r) => Boolean(r.posts),
+  social: (r) => Boolean(r.social),
   todo: (r) => r.todo > 0,
 };
 
@@ -60,11 +62,12 @@ export default function ClientsView({ rows, plans, aiProviders, storage }: { row
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Tile label="Clients" value={rows.length} sub={`${rows.filter((r) => isPaidUp(r.b)).length} paid up`} icon={Store} />
         <Tile label="Review QR" value={`${rows.filter((r) => r.qr?.live).length} live`} sub={of(count("qr"))} icon={QrCode} tone="good" />
         <Tile label="Auto-replies" value={`${rows.filter((r) => r.replies === "On").length} on`} sub={of(count("replies"))} icon={MessageSquareReply} tone="good" />
         <Tile label="Google posts" value={`${rows.filter((r) => r.posts?.on).length} on`} sub={of(count("posts"))} icon={ImagePlus} tone="good" />
+        <Tile label="Instagram and Facebook" value={`${rows.filter((r) => r.social?.on).length} on`} sub={of(count("social"))} icon={Share2} tone="good" />
         <Tile label="Need you" value={count("todo")} sub="With something to fix" icon={ListChecks} tone={count("todo") ? "warn" : "plain"} />
       </div>
 
@@ -125,12 +128,13 @@ export default function ClientsView({ rows, plans, aiProviders, storage }: { row
                       <th className={TH}>Review QR</th>
                       <th className={TH}>Auto-replies</th>
                       <th className={TH}>Google posts</th>
+                      <th className={TH}>Instagram and Facebook</th>
                       <th className={TH}>Next payment due</th>
                       <th className={TH}><span className="sr-only">Open</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.map(({ b, todo, qr, replies, posts, due, plan }) => (
+                    {shown.map(({ b, todo, qr, replies, posts, social, due, plan }) => (
                       <tr key={b.id} className={`${TR} cursor-pointer`} onClick={() => router.push(clientPath(b.id))}>
                         <td className={TD}>
                           <Link href={clientPath(b.id)} prefetch={false} onClick={(e) => e.stopPropagation()} className="font-semibold text-slate-900 hover:text-accent-dim hover:underline">{b.name}</Link>
@@ -149,6 +153,7 @@ export default function ClientsView({ rows, plans, aiProviders, storage }: { row
                         </td>
                         <td className={`${TD} whitespace-nowrap`}>{replies ? <Pill tone={REPLY_TONE[replies]}>{replies}</Pill> : NOT_TAKEN}</td>
                         <td className={`${TD} whitespace-nowrap`}>{posts ? <Pill tone={posts.tone}>{posts.label}</Pill> : NOT_TAKEN}</td>
+                        <td className={`${TD} whitespace-nowrap`}>{social ? <Pill tone={social.tone}>{social.label}</Pill> : NOT_TAKEN}</td>
                         <td className={`${TD} whitespace-nowrap`}>
                           <div className="flex items-center gap-2">
                             <span className="text-slate-900">{b.paidUntil ? fmtDate(b.paidUntil) : "No payment yet"}</span>

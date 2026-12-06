@@ -6,7 +6,7 @@ import { FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
 import { SERVICES, SERVICE_NAME, cleanServices, inr, sameServices, serviceNames, type Plan, type Service } from "@/lib/reviews/types";
 
 /** The mixes always listed, even with no plans yet; any other mix shows once it has a plan. */
-const USUAL_MIXES: Service[][] = [["qr"], ["replies"], ["posts"], ["qr", "replies"]];
+const USUAL_MIXES: Service[][] = [["qr"], ["replies"], ["posts"], ["social"], ["qr", "replies"]];
 import { Dialog, DialogButtons, Empty, PageHead, Panel, Problem, Status, TABLE, TD, TH, TR, useAction } from "../ui";
 
 export default function PlansView({ plans, used }: { plans: Plan[]; used: Record<string, number> }) {
@@ -37,7 +37,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
               actions={<button onClick={() => setEditing(mix)} className="text-xs font-semibold text-accent-dim hover:underline">Add {title} plan</button>}>
               <p className="px-5 pb-3 pt-1 text-xs text-slate-500">{mix.length > 1 ? `One price for ${title} together.` : `For clients who take only ${title}.`}</p>
               {list.length === 0 ? (
-                <Empty icon={Tags} title={`No ${title} plans yet`} sub="Until you add one, this option has no price on the website. You can still record payments with a typed amount." action={<button onClick={() => setEditing(mix)} className={PRIMARY}><Plus size={16} /> Add plan</button>} />
+                <Empty icon={Tags} title={`No ${title} plans yet`} sub={mix.includes("social") ? "Instagram and Facebook is sold from the admin only, not on the website. Add a plan to pick it for clients, or record payments with a typed amount." : "Until you add one, this option has no price on the website. You can still record payments with a typed amount."} action={<button onClick={() => setEditing(mix)} className={PRIMARY}><Plus size={16} /> Add plan</button>} />
               ) : (
                 <div className="overflow-x-auto">
                   <table className={TABLE}>
@@ -63,7 +63,7 @@ export default function PlansView({ plans, used }: { plans: Plan[]; used: Record
                           <td className={`${TD} text-right`}>{p.months}</td>
                           <td className={`${TD} text-right text-slate-500`}>{inr(Math.round(p.priceInr / p.months))}</td>
                           <td className={`${TD} text-right`}>{used[p.id] ?? 0}</td>
-                          <td className={TD}>{p.active ? <Status tone="good">Live</Status> : <Status>Hidden</Status>}</td>
+                          <td className={TD}>{!p.active ? <Status>Hidden</Status> : p.services.includes("social") ? <Status>Admin only</Status> : <Status tone="good">Live</Status>}</td>
                           <td className={TD}>
                             <div className="flex justify-end gap-0.5">
                               <button onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`} className="flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil size={16} /></button>
@@ -89,6 +89,7 @@ const FEATURE_EXAMPLE: Record<Service, string> = {
   qr: "1 review QR code\nPrinted counter poster\nReview suggestions in English, Hinglish or Hindi",
   replies: "A reply to every new Google review\nReplies in your language\nYou approve the wording first",
   posts: "8 Google posts a month\nPhoto and text made by our team\nPosted on schedule",
+  social: "8 posts a month on Instagram and Facebook\nPhoto and caption made by our team\nPosted on schedule",
 };
 
 function PlanDialog({ plan, services, used, onClose }: { plan: Plan | null; services: Service[]; used: number; onClose: () => void }) {
@@ -160,7 +161,12 @@ function PlanDialog({ plan, services, used, onClose }: { plan: Plan | null; serv
           <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} className="size-4 accent-[#0284C7]" />
           Show this plan on the public sign-up form
         </label>
-        {f.services.includes("posts") && f.active && (
+        {f.services.includes("social") && f.active && (
+          <p className="-mt-2 text-xs text-slate-500 sm:col-span-2">
+            Instagram and Facebook is not sold on the website yet, so this plan stays off the website. Ticked, it can be picked for clients here in the admin.
+          </p>
+        )}
+        {f.services.includes("posts") && !f.services.includes("social") && f.active && (
           <p className="-mt-2 text-xs text-amber-700 sm:col-span-2">
             A live plan with Google posts puts Google posts on the website: its service card, its prices and the choice on the sign-up form. Untick to keep it off the website for now.
           </p>

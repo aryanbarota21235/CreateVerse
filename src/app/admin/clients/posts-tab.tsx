@@ -2,17 +2,35 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, ImagePlus, Pencil, Send, Sparkles, Trash2, Type } from "lucide-react";
+import { ExternalLink, ImagePlus, Pencil, Send, Share2, Sparkles, Trash2, Type } from "lucide-react";
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
-import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_KINDS, POST_KIND_NAME, POST_TEXT_LENGTH, postKind, type GooglePost, type LibraryPhoto, type PostKind } from "@/lib/reviews/posts-types";
+import type { MetaState } from "@/lib/reviews/meta";
+import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_KIND_NAME, POST_TEXT_LENGTH, kindsFor, postKind, type GooglePost, type LibraryPhoto, type PostChannel, type PostKind } from "@/lib/reviews/posts-types";
 import { hasReviewReplies, todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Pill, Problem, useAction } from "../ui";
 import { OUTLINE, ServiceStrip, clientPath } from "./parts";
 import ReplySettings from "./reply-settings";
+import SocialConnection from "./social-connection";
 
-type Data = { posts: GooglePost[]; library: LibraryPhoto[]; ready: boolean; aiConfigured: boolean; paidUp: boolean };
+type Data = { posts: GooglePost[]; library: LibraryPhoto[]; ready: boolean; meta: MetaState | null; aiConfigured: boolean; pictureAi: boolean; paidUp: boolean };
+
+/** The words that differ between Google posts and Instagram and Facebook posts. Everything else on the screen is the same. */
+const WORDS = {
+  google: {
+    title: "Google posts", icon: ImagePlus, place: "Google listing", posted: "Posted on Google",
+    intro: "A post on the client’s Google listing can be a photo with text, a photo only or text only. Scheduled posts go out by themselves at about 10 a.m. on their date.",
+    textHint: "Don’t put a phone number in the text; Google rejects posts that have one.",
+    done: "Posted on Google. It can take a few minutes to show on the listing.",
+  },
+  social: {
+    title: "Instagram and Facebook", icon: Share2, place: "Instagram and Facebook Page", posted: "Posted",
+    intro: "A post goes to the client’s Facebook Page and to their Instagram, as a photo with a caption or a photo only. Scheduled posts go out by themselves at about 10 a.m. on their date.",
+    textHint: "Hashtags are fine here. A very tall or very wide photo is cut to fit Instagram.",
+    done: "Posted. Open it from the list below to check how it looks.",
+  },
+} satisfies Record<PostChannel, object>;
 type Tab = "ai" | "one" | "photos";
-type Photo = { full: string; thumb: string };
+type Photo = { full: string; thumb: string; byAi?: boolean };
 const CARD = "space-y-3 rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.08]";
 const day = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const GAP_WORDS: Record<number, string> = { 1: "Every day", 2: "Every 2 days", 3: "Every 3 days", 7: "Once a week" };
@@ -36,7 +54,7 @@ async function toJpeg(file: File, max: number, quality: number) {
 async function readPhoto(file: File): Promise<Photo | string> {
   try {
     const full = await toJpeg(file, 1600, 0.85);
-    if (full.width < 400 || full.height < 300) return "is too small for Google (it needs at least 400 x 300)";
+    if (full.width < 400 || full.height < 300) return "is too small (it needs at least 400 x 300)";
     return { full: full.url, thumb: (await toJpeg(file, 240, 0.7)).url };
   } catch {
     return "could not be opened as a photo";
@@ -50,9 +68,16 @@ const STATUS: Record<GooglePost["status"], { label: string; tone: string }> = {
   failed: { label: "Failed", tone: "bg-rose-100 text-rose-800" },
 };
 
-/** Photo posts for the client's Google listing: AI makes a batch from the photo library, or you write one yourself. */
-export default function PostsTab({ business, plan }: { business: ReviewBusiness; plan?: Plan }) {
-  const url = `/api/admin/businesses/${business.id}/posts`;
+/**
+ * Posts for the client's Google listing, or (channel "social") for their Instagram and Facebook Page:
+ * AI makes a batch from the photo library, or you write one yourself.
+ */
+export default function PostsTab({ business, plan, channel = "google" }: { business: ReviewBusiness; plan?: Plan; channel?: PostChannel }) {
+  const social = channel === "social";
+  const words = WORDS[channel];
+  const kinds = kindsFor(channel);
+  /** A posts endpoint for this client and this kind of posts. */
+  const api = useCallback((path = "") => `/api/admin/businesses/${business.id}/posts${path}${social ? "?channel=social" : ""}`, [business.id, social]);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<Tab>("ai");
@@ -76,6 +101,8 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
   const [aiNote, setAiNote] = useState("");
   const [date, setDate] = useState(todayIST());
   const [drafting, setDrafting] = useState(false);
+  const [pictureIdea, setPictureIdea] = useState("");
+  const [picturing, setPicturing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // Photos
   const [uploading, setUploading] = useState("");
@@ -85,21 +112,21 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch(url, { cache: "no-store" });
+      const response = await fetch(api(), { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not load the posts.");
       setData(body as Data);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Could not load the posts.");
     }
-  }, [url]);
+  }, [api]);
   useEffect(() => { load(); }, [load]);
 
   async function makeWithAi(event: React.FormEvent) {
     event.preventDefault();
     setNote("");
     setMaking(true);
-    const result = await run(`${url}/ai`, "POST", { count: Number(count), gap: Number(gap), start, note: about });
+    const result = await run(api("/ai"), "POST", { count: Number(count), gap: Number(gap), start, note: about });
     setMaking(false);
     if (!result) return;
     const made = (result.posts as GooglePost[]).length;
@@ -116,10 +143,29 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
     else setPhoto(result);
   }
 
+  /** AI makes a picture from the idea typed (or from the post text). It is only shown here; nothing is saved until the post is scheduled. */
+  async function makePicture() {
+    setPicturing(true);
+    setPhotoNote("");
+    setNote("");
+    const result = await run(api("/picture"), "POST", { idea: pictureIdea.trim() || text.trim().slice(0, 300) });
+    if (typeof result?.image === "string") {
+      // Through the same shrink-and-check path as a chosen photo, so Google gets a JPEG of the right size.
+      const blob = await fetch(result.image).then((r) => r.blob()).catch(() => null);
+      const made = blob ? await readPhoto(new File([blob], "ai-picture")) : "could not be opened as a photo";
+      if (typeof made === "string") setPhotoNote(`The AI picture ${made}. Try again.`);
+      else {
+        setPhoto({ ...made, byAi: true });
+        if (fileInput.current) fileInput.current.value = "";
+      }
+    }
+    setPicturing(false);
+  }
+
   async function draft() {
     setDrafting(true);
     setNote("");
-    const result = await run(`${url}/caption`, "POST", { note: aiNote });
+    const result = await run(api("/caption"), "POST", { note: aiNote });
     setDrafting(false);
     if (typeof result?.text === "string") {
       setText(result.text);
@@ -131,12 +177,13 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
     event.preventDefault();
     if ((wantsPhoto && !photo) || (wantsText && !text.trim())) return;
     setNote("");
-    const result = await run(url, "POST", {
+    const result = await run(api(), "POST", {
       date, text: wantsText ? text : "", writtenBy: wantsText && byAi ? "ai" : "admin",
-      ...(wantsPhoto && photo ? { photo: photo.full, thumb: photo.thumb } : {}),
+      ...(wantsPhoto && photo ? { photo: photo.full, thumb: photo.thumb, aiPicture: Boolean(photo.byAi) } : {}),
     });
     if (!result) return;
     setPhoto(null);
+    setPictureIdea("");
     setText("");
     setByAi(false);
     setAiNote("");
@@ -155,7 +202,7 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
       setUploading(`Adding photo ${i + 1} of ${files.length}…`);
       const result = await readPhoto(file);
       if (typeof result === "string") { skipped.push(`${file.name} ${result}`); continue; }
-      if (await run(`${url}/library`, "POST", { photo: result.full, thumb: result.thumb })) added++;
+      if (await run(api("/library"), "POST", { photo: result.full, thumb: result.thumb })) added++;
       else { skipped.push(`${file.name} was not saved`); break; }
     }
     setUploading("");
@@ -166,29 +213,29 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
   async function removePhoto(entry: LibraryPhoto) {
     if (!confirm("Remove this photo from the library?")) return;
     setNote("");
-    await run(`${url}/library/${entry.id}`, "DELETE");
+    await run(api(`/library/${entry.id}`), "DELETE");
     await load();
   }
 
   async function postNow(post: GooglePost) {
-    if (!confirm(`Post this on ${business.name}'s Google listing now?`)) return;
+    if (!confirm(`Post this on ${business.name}'s ${words.place} now?`)) return;
     setNote("");
-    const result = await run(`${url}/${post.id}`, "POST");
-    if (result && (result.post as GooglePost | null)?.status === "posted") setNote("Posted on Google. It can take a few minutes to show on the listing.");
+    const result = await run(api(`/${post.id}`), "POST");
+    if (result && (result.post as GooglePost | null)?.status === "posted") setNote(words.done);
     await load();
   }
 
   async function removePost(post: GooglePost) {
-    if (!confirm("Delete this post? It has not gone out yet.")) return;
+    if (!confirm(post.sent?.facebook ? "Delete this post from the list? It is already on Facebook and stays there." : "Delete this post? It has not gone out yet.")) return;
     setNote("");
-    await run(`${url}/${post.id}`, "DELETE");
+    await run(api(`/${post.id}`), "DELETE");
     await load();
   }
 
   async function saveEdit() {
     if (!editing) return;
     setNote("");
-    if (await run(`${url}/${editing.id}`, "PATCH", { text: editing.text, date: editing.date })) {
+    if (await run(api(`/${editing.id}`), "PATCH", { text: editing.text, date: editing.date })) {
       setEditing(null);
       setNote("Post updated.");
       await load();
@@ -197,7 +244,7 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
 
   if (!data) {
     return <>
-      <ServiceStrip icon={ImagePlus} title="Google posts" status={null} b={business} plan={plan} />
+      <ServiceStrip icon={words.icon} title={words.title} status={null} b={business} plan={plan} />
       <section className="rounded-[20px] bg-white p-5 ring-1 ring-[#102A43]/[0.06]">
         {loadError ? <Problem message={loadError} /> : <p className="text-sm text-slate-600">Loading posts…</p>}
       </section>
@@ -214,9 +261,11 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
 
   return (
     <>
-      <ServiceStrip icon={ImagePlus} title="Google posts" b={business} plan={plan}
+      <ServiceStrip icon={words.icon} title={words.title} b={business} plan={plan}
         status={<Pill tone={failed ? "bad" : scheduled ? "good" : "plain"}>{failed ? `${failed} failed` : scheduled ? `${scheduled} scheduled` : "Nothing scheduled"}</Pill>} />
-      {withReplies
+      {social && data.meta
+        ? <SocialConnection key={`${data.meta.connected}-${data.meta.expired}-${data.meta.page?.id ?? ""}-${data.meta.pages.length}`} business={business} meta={data.meta} onChanged={load} />
+        : withReplies
         ? !data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the location first, in <Link href={clientPath(business.id, "replies")} className="font-semibold underline">Auto-replies, Settings</Link>. You can prepare posts now; they go out once Google is connected.</p>
         : (
           <section className={`${CARD} p-5`}>
@@ -233,7 +282,7 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
       <div className="lg:order-2">
-      <p className="text-[13px] text-slate-500">A post on the client’s Google listing can be a photo with text, a photo only or text only. Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
+      <p className="text-[13px] text-slate-500">{words.intro}</p>
       <div role="tablist" aria-label="Add posts" className="mt-3 flex gap-1 rounded-xl bg-white p-1 ring-1 ring-[#102A43]/[0.08]">
         {tabs.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
@@ -288,30 +337,44 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
             <div>
               <span className={LABEL}>Kind of post</span>
               <div role="radiogroup" aria-label="Kind of post" className="flex flex-wrap gap-1.5">
-                {POST_KINDS.map((k) => (
+                {kinds.map((k) => (
                   <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
                     className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-accent bg-sky-50 text-accent-dim" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
                     {POST_KIND_NAME[k]}
                   </button>
                 ))}
               </div>
-              {kind === "photo" && <p className="mt-1 text-xs text-amber-800">Google may refuse a post with no text. If it does, the post shows as failed and you can add a line of text.</p>}
+              {kind === "photo" && !social && <p className="mt-1 text-xs text-amber-800">Google may refuse a post with no text. If it does, the post shows as failed and you can add a line of text.</p>}
             </div>
             {wantsPhoto && <div>
               <span className={LABEL}>Photo</span>
               <div className="flex flex-wrap items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {photo && <img src={photo.thumb} alt="Chosen photo" className="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200" />}
+                {photo && (photo.byAi
+                  ? <img src={photo.full} alt="Picture made by AI" className="h-44 w-auto max-w-full rounded-xl object-cover ring-1 ring-slate-200" />
+                  : <img src={photo.thumb} alt="Chosen photo" className="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200" />)}
                 <input ref={fileInput} id="post-photo" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => choosePhoto(e.target.files?.[0])} />
                 <label htmlFor="post-photo" className={`${OUTLINE} cursor-pointer`}><ImagePlus size={15} /> {photo ? "Change photo" : "Choose photo"}</label>
               </div>
               {photoNote && <p className="mt-1 text-xs font-medium text-rose-700">{photoNote}</p>}
+              <div className="mt-3 rounded-xl bg-slate-50 p-3">
+                <label htmlFor="post-picture-idea" className="mb-1 block text-xs font-semibold text-slate-600">Or let AI make a picture{data.pictureAi ? "" : " (not set up yet)"}</label>
+                <div className="flex flex-wrap gap-2">
+                  <input id="post-picture-idea" className={`${FIELD} min-w-48 flex-1`} maxLength={300} disabled={!data.pictureAi} value={pictureIdea} onChange={(e) => setPictureIdea(e.target.value)} placeholder="What should it show? e.g. a box of fresh kaju katli on the counter" />
+                  <button type="button" className={OUTLINE} disabled={!data.pictureAi || picturing} onClick={makePicture}><Sparkles size={15} /> {picturing ? "Making… up to a minute" : photo?.byAi ? "Make another" : "Make picture"}</button>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {data.pictureAi
+                    ? "Each press makes one picture and costs about ₹3 on the Gemini key. Left empty, it follows the post text. An AI picture is made up: use it only if it shows what this business really offers."
+                    : "Needs GEMINI_API_KEY on the server, with billing turned on. Until then, choose a photo."}
+                </p>
+              </div>
             </div>}
             {wantsText && <><div>
               <label htmlFor="post-text" className={LABEL}>Post text</label>
               <textarea id="post-text" rows={5} className={FIELD} maxLength={POST_TEXT_LENGTH} value={text} placeholder="Write it yourself, or let AI draft it below and then edit."
                 onChange={(e) => { setText(e.target.value); if (!e.target.value) setByAi(false); }} />
-              <p className="mt-1 text-xs text-slate-500">{text.length}/{POST_TEXT_LENGTH}. Don’t put a phone number in the text; Google rejects posts that have one.</p>
+              <p className="mt-1 text-xs text-slate-500">{text.length}/{POST_TEXT_LENGTH}. {words.textHint}</p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3">
               <label htmlFor="post-ai-note" className="mb-1 block text-xs font-semibold text-slate-600">Or let AI write it{data.aiConfigured ? "" : " (not set up yet)"}</label>
@@ -325,7 +388,7 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
                 <label htmlFor="post-date" className={LABEL}>Post on</label>
                 <input id="post-date" type="date" required className={FIELD} min={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} />
               </div>
-              <button className={PRIMARY} disabled={busy || (wantsPhoto && !photo) || (wantsText && !text.trim()) || !date}>{busy && !drafting ? "Saving…" : "Schedule post"}</button>
+              <button className={PRIMARY} disabled={busy || (wantsPhoto && !photo) || (wantsText && !text.trim()) || !date}>{busy && !drafting && !picturing ? "Saving…" : "Schedule post"}</button>
             </div>
           </fieldset>
         </form>
@@ -369,8 +432,12 @@ export default function PostsTab({ business, plan }: { business: ReviewBusiness;
           </>
         )}
       </PostList>
-      <PostList title="Posted on Google" empty="No posts have gone out yet." posts={done}>
-        {(post) => post.googleUrl ? <a className={`${PLAIN} h-9`} href={post.googleUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Google</a> : null}
+      <PostList title={words.posted} empty="No posts have gone out yet." posts={done}>
+        {(post) => <>
+          {post.googleUrl && <a className={`${PLAIN} h-9`} href={post.googleUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Google</a>}
+          {post.sent?.facebook && <a className={`${PLAIN} h-9`} href={post.sent.facebook} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Facebook</a>}
+          {post.sent?.instagram && <a className={`${PLAIN} h-9`} href={post.sent.instagram} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Instagram</a>}
+        </>}
       </PostList>
       </div>
       </div>
@@ -403,6 +470,7 @@ function PostList({ title, empty, posts, children, editing, setEditing, onSave, 
                     {post.status === "posted" && post.postedAt ? `on ${day(post.postedAt)}` : `for ${day(post.date)}`}
                     <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{POST_KIND_NAME[postKind(post)]}</span>
                     {post.text && <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{post.writtenBy === "ai" ? "AI text" : "Written by you"}</span>}
+                    {post.aiPicture && <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">AI picture</span>}
                   </p>
                   {edit && setEditing ? (
                     <div className="mt-2 space-y-2">
@@ -417,6 +485,7 @@ function PostList({ title, empty, posts, children, editing, setEditing, onSave, 
                     <>
                       {post.text ? <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{post.text}</p> : <p className="mt-1 text-sm italic text-slate-400">No text, photo only.</p>}
                       {post.error && <p className="mt-1 text-xs font-medium text-rose-700">{post.error}</p>}
+                      {post.status !== "posted" && post.sent?.facebook && <p className="mt-1 text-xs text-slate-500">Already on Facebook: <a className="font-semibold text-accent-dim hover:underline" href={post.sent.facebook} target="_blank" rel="noreferrer">view it</a>.</p>}
                       <div className="mt-2 flex flex-wrap items-center gap-2">{children(post)}</div>
                     </>
                   )}

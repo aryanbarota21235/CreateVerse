@@ -273,14 +273,7 @@ export function saveEnquiry(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newRecord),
-      }).catch((err) => {
-        console.warn("API enquiry sync notice, triggering direct webhook fallback:", err);
-        fetch("https://hook.eu1.make.com/cbyanw6vlwgsn0sq9mu10vkfipajqdyb", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(newRecord),
-        }).catch((wErr) => console.warn("Direct webhook notice:", wErr));
-      });
+      }).catch((err) => console.warn("Could not send the enquiry to the server:", err));
     } catch (e) {
       console.error("Failed to save enquiry to storage", e);
     }

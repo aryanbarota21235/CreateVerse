@@ -12,8 +12,6 @@ export type BusinessForm = {
   slug: string;
   category: string;
   city: string;
-  highlights: string;
-  keyword: string;
   tagline: string;
   services: string;
   languages: string[];
@@ -33,8 +31,6 @@ export const formFrom = (b: Partial<ReviewBusiness>): BusinessForm => ({
   slug: b.slug ?? slugify(b.name ?? ""),
   category: b.category ?? "",
   city: b.city ?? "Karnal",
-  highlights: b.highlights ?? "",
-  keyword: b.keyword ?? "",
   tagline: b.tagline ?? "",
   services: b.services ?? "",
   languages: b.languages?.length ? b.languages : ["English"],
@@ -124,16 +120,12 @@ export default function BusinessDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Categories come from Admin -> Categories.
+  // Suggestions while typing the business type. Any other type can be typed as it is.
   const [categories, setCategories] = useState<string[]>([]);
   useEffect(() => {
     fetch("/api/admin/categories")
       .then((r) => r.json())
-      .then((d) => {
-        const list: string[] = d.categories ?? [];
-        setCategories(list);
-        setF((p) => (p.category ? p : { ...p, category: list[0] ?? "Other" }));
-      })
+      .then((d) => setCategories(((d.categories ?? []) as string[]).filter((c) => c !== "Other")))
       .catch(() => setCategories([]));
   }, []);
 
@@ -191,10 +183,10 @@ export default function BusinessDialog({
           {qrEnabled && <p className={hint}>The QR goes live once you record a payment.</p>}
         </div>}
         <div>
-          <label className={LABEL} htmlFor="b-cat">Category</label>
-          <select id="b-cat" value={f.category} onChange={set("category")} className={FIELD}>
-            {[...new Set([...(f.category ? [f.category] : []), ...categories])].map((c) => <option key={c}>{c}</option>)}
-          </select>
+          <label className={LABEL} htmlFor="b-cat">Type of business</label>
+          <input id="b-cat" list="b-cat-list" required={!editing} maxLength={60} autoComplete="off" value={f.category === "Other" ? "" : f.category} onChange={set("category")} className={FIELD} placeholder="e.g. car dealer, bakery, clinic" />
+          <datalist id="b-cat-list">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+          <p className={hint}>Type it in plain words. Reviews, replies and posts are written for this kind of business.</p>
         </div>
         {qrEnabled && <div>
           <label className={LABEL} htmlFor="b-slug">QR link</label>
@@ -283,23 +275,11 @@ export default function BusinessDialog({
           <p className={hint}>For example &quot;Unisex Gym, Sector 12&quot; or &quot;Sweets &amp; Namkeen since 1985&quot;. Leave it empty and nothing shows.</p>
         </div>
         <div className="sm:col-span-2">
-          <label className={LABEL} htmlFor="b-kw">Keywords people search on Google (comma separated)</label>
-          <input id="b-kw" value={f.keyword} onChange={set("keyword")} className={FIELD} placeholder="sweet shop, TV repair shop, dental clinic, digital marketing agency" />
-          <p className={hint}>
-            Some 4 and 5-star suggestions mention this with the city, like &quot;best {f.keyword.split(",").map((k) => k.trim().replace(/^best\s+/i, "")).find((k) => k.length > 2) || "sweet shop"} in {f.city || "Karnal"}&quot;. Different suggestions use different keywords, which helps the business show up in Google searches.
-          </p>
-        </div>
-        <div className="sm:col-span-2">
           <label className={LABEL} htmlFor="b-svc">Services customers pick from (comma separated)</label>
-          <textarea id="b-svc" rows={2} value={f.services} onChange={set("services")} className={`${FIELD} resize-none`} placeholder="SSD upgrade, Screen replacement, Battery replacement, Keyboard replacement" />
+          <textarea id="b-svc" rows={2} value={f.services} onChange={set("services")} className={`${FIELD} resize-none`} placeholder="e.g. New car, Used car, Car loan, Test drive" />
           <p className={hint}>
-            After rating, the customer taps what they got done, and the reviews are about that (&quot;best SSD upgrade in {f.city || "Karnal"}&quot;). Leave empty to use the category&apos;s services. Up to 20.
+            After rating, the customer taps what they got done, and the reviews are about that (&quot;best {(f.services.split(",")[0] ?? "").trim().toLowerCase() || "[service]"} in {f.city || "Karnal"}&quot;). Leave empty to use the saved list for this type of business, if Categories has one. Up to 20.
           </p>
-        </div>
-        <div className="sm:col-span-2">
-          <label className={LABEL} htmlFor="b-hl">What customers can mention</label>
-          <textarea id="b-hl" rows={2} value={f.highlights} onChange={set("highlights")} className={`${FIELD} resize-none`} placeholder="paneer tikka, rooftop seating, quick service, family friendly" />
-          <p className={hint}>Suggestions only mention these and general things that fit the category.</p>
         </div>
 
         <div className={group}>

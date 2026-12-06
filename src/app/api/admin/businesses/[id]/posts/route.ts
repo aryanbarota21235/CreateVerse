@@ -1,28 +1,27 @@
-import { adminRoute, BadInput, body } from "@/lib/admin-api";
+import { adminRoute, body } from "@/lib/admin-api";
+import { pictureAiConfigured } from "@/lib/reviews/ai-picture";
 import { replySettingsFor } from "@/lib/reviews/auto-replies";
 import { captionAiConfigured, createPost, listLibrary, listPosts } from "@/lib/reviews/google-posts";
-import { getBusiness } from "@/lib/reviews/store";
-import { hasPosts, isPaidUp } from "@/lib/reviews/types";
+import { metaStateFor } from "@/lib/reviews/meta";
+import { postClient } from "@/lib/reviews/post-client";
+import { isPaidUp } from "@/lib/reviews/types";
 
 type Context = { params: Promise<{ id: string }> };
 
-async function postClient({ params }: Context) {
-  const business = await getBusiness((await params).id);
-  if (!business || !hasPosts(business)) throw new BadInput("This client does not have Google posts. Add the service first.");
-  return business;
-}
-
-export async function GET(_req: Request, context: Context) {
+export async function GET(req: Request, { params }: Context) {
   return adminRoute(async () => {
-    const business = await postClient(context);
-    const [posts, library, settings] = await Promise.all([listPosts(business.id), listLibrary(business.id), replySettingsFor(business)]);
-    return { posts, library, ready: Boolean(settings.locationId), aiConfigured: captionAiConfigured(), paidUp: isPaidUp(business) };
+    const { business, channel } = await postClient(req, (await params).id);
+    const [posts, library] = await Promise.all([listPosts(business.id, channel), listLibrary(business.id)]);
+    // "ready" = posts can go out: the Google listing is chosen, or the Facebook Page is connected.
+    const meta = channel === "social" ? await metaStateFor(business) : null;
+    const ready = meta ? meta.ready : Boolean((await replySettingsFor(business)).locationId);
+    return { posts, library, ready, meta, aiConfigured: captionAiConfigured(), pictureAi: pictureAiConfigured(), paidUp: isPaidUp(business) };
   });
 }
 
-export async function POST(req: Request, context: Context) {
+export async function POST(req: Request, { params }: Context) {
   return adminRoute(async () => {
-    const business = await postClient(context);
-    return { post: await createPost(business, await body(req)) };
+    const { business, channel } = await postClient(req, (await params).id);
+    return { post: await createPost(business, await body(req), channel) };
   });
 }

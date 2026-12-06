@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { createSignup, listActivePlans, notifyTeam } from "@/lib/admin-data";
-import { listCategories } from "@/lib/categories";
-import { CLIENT_OFFERINGS, serviceNames, servicesOfOffering, type ClientOffering } from "@/lib/reviews/types";
+import { createSignup, listActivePlans } from "@/lib/admin-data";
+import { businessType } from "@/lib/categories";
+import { CLIENT_OFFERINGS, servicesOfOffering, type ClientOffering } from "@/lib/reviews/types";
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -41,10 +41,10 @@ export async function POST(req: Request) {
   // Google posts can be asked for only while they are on sale; otherwise the choice falls back to Review QR.
   const offering: ClientOffering = picked?.offering ?? (asked && (!servicesOfOffering(asked).includes("posts") || sellsPosts) ? asked : "qr");
   const planId = picked?.id ?? "";
-  const category = (await listCategories()).some((c) => c.name === str(b.category)) ? str(b.category) : "Other";
+  const category = await businessType(str(b.category));
 
   try {
-    const signup = await createSignup({
+    await createSignup({
       businessName,
       contactName,
       phone,
@@ -59,20 +59,6 @@ export async function POST(req: Request) {
       status: "New",
       notes: "",
       businessId: "",
-    });
-    const plan = plans.find((p) => p.id === planId);
-    await notifyTeam({
-      leadId: signup.id,
-      name: contactName,
-      phone,
-      email: signup.email,
-      company: businessName,
-      service: "Google Review QR System",
-      budget: `${serviceNames(servicesOfOffering(offering))}: ${plan ? `${plan.name} (₹${plan.priceInr} / ${plan.months} mo)` : "plan not chosen"}`,
-      source: "Google Review QR sign-up form",
-      channel: "Direct Traffic",
-      message: `${category}, ${signup.city}. ${signup.message}`.trim(),
-      submittedAt: signup.createdAt,
     });
     return NextResponse.json({ ok: true });
   } catch (e) {

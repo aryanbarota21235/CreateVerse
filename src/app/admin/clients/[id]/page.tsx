@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { AlertTriangle, ImagePlus, IndianRupee, Link2, MessageSquareReply, QrCode, UserRound } from "lucide-react";
+import { AlertTriangle, ImagePlus, IndianRupee, Link2, MessageSquareReply, QrCode, Share2, UserRound } from "lucide-react";
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import { postedReplies, replySettingsFor } from "@/lib/reviews/auto-replies";
 import { getClientConnection, hasClientGoogleAccess } from "@/lib/reviews/google-connections";
 import { listPosts } from "@/lib/reviews/google-posts";
+import { metaStateFor } from "@/lib/reviews/meta";
 import { REPLY_STATUS_TONE } from "@/lib/reviews/replies-types";
 import { listPayments, statsByBusiness } from "@/lib/reviews/store";
-import { hasPosts, hasReviewQr, hasReviewReplies, inr, subscriptionOf, usesGoogle } from "@/lib/reviews/types";
-import { Panel, Pill, fmtDate, fmtDateTime, type Tone } from "../../kit";
+import { hasPosts, hasReviewQr, hasReviewReplies, hasSocial, inr, subscriptionOf, usesGoogle } from "@/lib/reviews/types";
+import { Panel, Pill, fmtDate, fmtDateTime } from "../../kit";
 import { IconTile, NO_STATS, OUTLINE, SUB_TONE, clientPath, planLine, subWord } from "../parts";
-import { needsOf, plural, short, waitingPosts } from "../../board";
+import { needsOf, plural, postsState, short, socialState, waitingPosts } from "../../board";
 import { clientFor, type ClientParams } from "./data";
 
 type Icon = React.ComponentType<{ size?: number; strokeWidth?: number }>;
@@ -65,10 +66,13 @@ export default async function ClientOverview({ params }: ClientParams) {
   const replies = hasReviewReplies(b);
   const hasPostsService = hasPosts(b);
   const google = usesGoogle(b);
-  const [allStats, payments, posts, log, settings, connection] = await Promise.all([
+  const social = hasSocial(b);
+  const [allStats, payments, posts, socialPosts, meta, log, settings, connection] = await Promise.all([
     qr ? statsByBusiness() : null,
     listPayments(id),
     hasPostsService ? listPosts(id) : [],
+    social ? listPosts(id, "social") : [],
+    social ? metaStateFor(b) : null,
     replies ? postedReplies(id) : [],
     google ? replySettingsFor(b) : null,
     google ? getClientConnection(b) : null,
@@ -82,16 +86,23 @@ export default async function ClientOverview({ params }: ClientParams) {
   const connected = google && hasClientGoogleAccess(connection);
   const googleTab = clientPath(id, replies ? "replies" : "posts");
   const pay = clientPath(id, "payments");
-  const needs = needsOf(b, { replyStatus, google: { connected: Boolean(connected), locationId: settings?.locationId ?? "" }, posts });
+  const needs = needsOf(b, { replyStatus, google: { connected: Boolean(connected), locationId: settings?.locationId ?? "" }, posts, meta: meta ?? undefined, socialPosts });
+  const socialWord = socialState(b, meta ?? undefined, socialPosts);
+  const socialWaiting = waitingPosts(socialPosts);
+  const socialPosted = socialPosts.filter((p) => p.status === "posted");
+  const socialFailed = socialPosts.filter((p) => p.status === "failed");
 
   const events: Event[] = [
     ...payments.map((p) => ({ at: p.paidOn, icon: IndianRupee, service: "Payments", text: `${inr(p.amountInr)} recorded for ${plural(p.months, "month")} (${p.method}).` })),
     ...log.map((r) => ({ at: r.createdAt, icon: MessageSquareReply, service: "Auto-replies", text: `replied to a ${r.stars}★ review${r.reviewer ? ` from ${r.reviewer.replace(/\.+$/, "")}` : ""}.` })),
     ...posted.map((p) => ({ at: p.postedAt || p.date, icon: ImagePlus, service: "Google posts", text: p.text ? `sent a post: “${short(p.text, 60)}”` : "sent a photo-only post." })),
     ...failed.map((p) => ({ at: p.date, icon: ImagePlus, service: "Google posts", text: `could not send the post for ${fmtDate(p.date)}.` })),
+    ...socialPosted.map((p) => ({ at: p.postedAt || p.date, icon: Share2, service: "Instagram and Facebook", text: p.text ? `sent a post: “${short(p.text, 60)}”` : "sent a photo-only post." })),
+    ...socialFailed.map((p) => ({ at: p.date, icon: Share2, service: "Instagram and Facebook", text: `could not send the post for ${fmtDate(p.date)}.` })),
   ].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 8);
 
-  const postTone: Tone = failed.length ? "bad" : waiting.length ? "good" : "plain";
+  // The same word the Clients list shows, so the two never disagree.
+  const postsWord = postsState(b, { connected: Boolean(connected), locationId: settings?.locationId ?? "" }, posts);
 
   return (
     <>
@@ -112,7 +123,7 @@ export default async function ClientOverview({ params }: ClientParams) {
         </Panel>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {qr ? (
           <Service icon={QrCode} title="Review QR" status={<Pill tone={SUB_TONE[sub]}>{subWord(b)}</Pill>} href={clientPath(id, "qr")} open="Open Review QR"
             line={sub === "Paused" ? "The QR is paused: customers see “not active”." : `Link: /r/${b.slug}`}>
@@ -131,14 +142,24 @@ export default async function ClientOverview({ params }: ClientParams) {
           <NotTaken icon={MessageSquareReply} title="Auto-replies" line="Every new Google review gets a reply, every day." href={pay} />
         )}
         {hasPostsService ? (
-          <Service icon={ImagePlus} title="Google posts" status={<Pill tone={postTone}>{failed.length ? `${failed.length} failed` : waiting.length ? "Scheduled" : "Nothing scheduled"}</Pill>} href={clientPath(id, "posts")} open="Open Google posts"
-            line={waiting.length ? `Next post goes out on ${fmtDate(waiting[0].date)}.` : "No post is waiting to go out."}>
+          <Service icon={ImagePlus} title="Google posts" status={<Pill tone={postsWord.tone}>{postsWord.label}</Pill>} href={clientPath(id, "posts")} open="Open Google posts"
+            line={!connected ? "The client has not connected their Google account yet." : !settings?.locationId ? "Choose the Google listing first. Posts wait until then." : waiting.length ? `Next post goes out on ${fmtDate(waiting[0].date)}.` : "No post is waiting to go out."}>
             <Stat value={waiting.length} label="waiting" />
             <Stat value={posted.length} label="posted" />
             {failed.length > 0 && <Stat value={failed.length} label="failed" />}
           </Service>
         ) : (
           <NotTaken icon={ImagePlus} title="Google posts" line="Posts on the Google listing: photo with text, photo only or text only." href={pay} />
+        )}
+        {social ? (
+          <Service icon={Share2} title="Instagram and Facebook" status={<Pill tone={socialWord.tone}>{socialWord.label}</Pill>} href={clientPath(id, "social")} open="Open Instagram and Facebook"
+            line={!meta?.page ? "The client has not connected their Facebook Page yet." : meta.expired ? "Facebook no longer accepts the client's sign-in. Send them a new connect link." : `Page: ${meta.page.name}. ${meta.page.igId ? `Instagram: ${meta.page.igUsername ? `@${meta.page.igUsername}` : "linked"}.` : "Instagram is not linked, so posts go to Facebook only."}`}>
+            <Stat value={socialWaiting.length} label="waiting" />
+            <Stat value={socialPosted.length} label="posted" />
+            {socialFailed.length > 0 && <Stat value={socialFailed.length} label="failed" />}
+          </Service>
+        ) : (
+          <NotTaken icon={Share2} title="Instagram and Facebook" line="Photo posts on the client’s Instagram and Facebook Page, made and scheduled by us." href={pay} />
         )}
       </div>
 

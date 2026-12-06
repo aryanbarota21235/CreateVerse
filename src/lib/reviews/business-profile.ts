@@ -46,13 +46,30 @@ async function googleRequest<T>(accessToken: string, url: string, signal: AbortS
     signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
     cache: "no-store",
   });
-  if (!response.ok) throw new GoogleRequestError(response.status);
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    console.error("[google]", init?.method ?? "GET", url.split("?")[0], response.status, body.slice(0, 1000));
+    throw new GoogleRequestError(response.status, googleErrorDetail(body));
+  }
   return response.json() as Promise<T>;
 }
 
+/** Google's own reason for an error ("Requested entity was not found."), kept short for the admin. */
+function googleErrorDetail(body: string): string {
+  try {
+    const error = (JSON.parse(body) as { error?: { message?: unknown; status?: unknown } }).error;
+    const message = typeof error?.message === "string" ? error.message.trim() : "";
+    const status = typeof error?.status === "string" ? error.status : "";
+    return [status, message].filter(Boolean).join(": ").slice(0, 200);
+  } catch {
+    // Not JSON: Google sends a plain web page when the URL itself is unknown to it.
+    return /<html/i.test(body) ? "Google answered with a web page, not the API; this Google API may not be turned on for the project" : "";
+  }
+}
+
 export class GoogleRequestError extends Error {
-  constructor(readonly status: number) {
-    super(`Google Business Profile returned HTTP ${status}.`);
+  constructor(readonly status: number, readonly detail = "") {
+    super(`Google Business Profile returned HTTP ${status}${detail ? ` (${detail})` : ""}.`);
   }
 }
 

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as db from "@/lib/db";
+import { businessType } from "@/lib/categories";
+import { disconnectMeta } from "./meta";
 import {
   addMonths,
   hasReviewQr,
@@ -45,6 +47,10 @@ const normalize = (b: ReviewBusiness): ReviewBusiness => {
   if (!b.languages?.length) n.languages = [legacy || "English"];
   // Records saved before Google posts was its own service name one "offering": QR, replies or both.
   if (!b.sold?.length) n.sold = servicesOfOffering((b as unknown as { offering?: ClientOffering }).offering);
+  // The per-client "keywords" and "what customers can mention" boxes were removed (Dec 2026): the
+  // category's keywords and hint cover both. Older records may still hold values; ignore them.
+  n.keyword = "";
+  n.highlights = "";
   return n;
 };
 
@@ -76,6 +82,7 @@ export async function getBusinessByOldSlug(slug: string): Promise<ReviewBusiness
 
 export async function createBusiness(input: Partial<ReviewBusinessInput> & { slug: string; name: string }) {
   await assertSlugFree(input.slug);
+  if (input.category !== undefined) input = { ...input, category: await businessType(input.category) };
   const replyEnrollmentId = usesGoogle({ sold: input.sold ?? DEFAULTS.sold }) ? randomUUID() : undefined;
   return normalize(await db.insert<ReviewBusiness>("businesses", { ...DEFAULTS, ...input, replyEnrollmentId }));
 }
@@ -83,6 +90,7 @@ export async function createBusiness(input: Partial<ReviewBusinessInput> & { slu
 export async function updateBusiness(id: string, patch: Partial<ReviewBusinessInput>) {
   const stored = await db.get<ReviewBusiness>("businesses", id);
   if (!stored) return null;
+  if (patch.category !== undefined) patch = { ...patch, category: await businessType(patch.category) };
   const current = normalize(stored);
   const next = { ...current, ...patch };
   if (hasReviewQr(next) && !next.placeId && !next.reviewUrl && (patch.sold !== undefined || patch.placeId !== undefined || patch.reviewUrl !== undefined)) {
@@ -101,6 +109,8 @@ export async function updateBusiness(id: string, patch: Partial<ReviewBusinessIn
     }
   }
   const b = await db.update<ReviewBusiness>("businesses", id, patch);
+  // Instagram and Facebook dropped: the client's Facebook access is forgotten. Coming back means connecting again.
+  if (b && current.sold.includes("social") && !next.sold.includes("social")) await disconnectMeta(id);
   const droppedReplies = hasReviewReplies(current) && !hasReviewReplies(next);
   const leftGoogle = usesGoogle(current) && !usesGoogle(next);
   if (b && current.replyEnrollmentId && (droppedReplies || leftGoogle)) {
@@ -134,6 +144,7 @@ export async function deleteBusiness(id: string) {
   await db.remove("google-reply-connections", id);
   await db.removeWhere("google-reply-log", "businessId", id);
   await db.removeWhere("google-posts", "businessId", id);
+  await db.removeWhere("meta-connections", "businessId", id);
   await db.removeWhere("google-post-photos", "businessId", id);
   await db.removeWhere("google-photo-library", "businessId", id);
   await db.removeStats(id);

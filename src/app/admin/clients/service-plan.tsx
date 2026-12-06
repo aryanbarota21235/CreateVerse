@@ -9,6 +9,7 @@ import {
   SERVICE_NAME,
   cleanServices,
   hasPosts,
+  hasSocial,
   hasReviewQr,
   hasReviewReplies,
   inr,
@@ -52,7 +53,7 @@ export function ServicePlanPicker({
   return (
     <div>
       <span className={LABEL}>Services</span>
-      <div role="group" aria-label="Services" className="grid gap-2 sm:grid-cols-3">
+      <div role="group" aria-label="Services" className="grid gap-2 sm:grid-cols-2">
         {SERVICES.map((s) => {
           const on = sold.includes(s);
           return (
@@ -75,7 +76,7 @@ export function ServicePlanPicker({
           );
         })}
       </div>
-      <p className="mt-1.5 text-xs text-slate-500">Tick one, two or all three. At least one stays ticked.</p>
+      <p className="mt-1.5 text-xs text-slate-500">Tick any mix. At least one stays ticked.</p>
       <label className={`${LABEL} mt-3`} htmlFor="sp-plan">Plan for {serviceNames(sold)}</label>
       <select id="sp-plan" value={planId} onChange={(e) => onChange({ sold, planId: e.target.value })} className={FIELD}>
         <option value="">No plan yet</option>
@@ -104,6 +105,8 @@ function effects(b: ReviewBusiness, sold: Service[]) {
     : "Auto-replies stop and the client's Google connection is removed. Their reply wording is kept in case they come back.");
   if (!hasPosts(b) && hasPosts(next)) lines.push("The Google posts tab opens for this client. Posts go out while the client is paid up.");
   if (hasPosts(b) && !hasPosts(next)) lines.push(`Google posts stop. Posts still waiting are kept but do not go out${usesGoogle(next) ? "" : ", and the client's Google connection is removed"}.`);
+  if (!hasSocial(b) && hasSocial(next)) lines.push("The Instagram and Facebook tab opens for this client. Open it next and send the client the connect link for their Facebook Page.");
+  if (hasSocial(b) && !hasSocial(next)) lines.push("Instagram and Facebook posts stop, and the client's Facebook connection is removed. Posts still waiting are kept but do not go out.");
   return lines;
 }
 

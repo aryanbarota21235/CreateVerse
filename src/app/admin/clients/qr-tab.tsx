@@ -137,8 +137,6 @@ export default function QrTab({ b, plan, stats: s, source }: { b: ReviewBusiness
             <h2 className={HEAD}>What the reviews talk about</h2>
             <dl className="mt-2 space-y-2 text-[13px]">
               <div><dt className="text-slate-500">Languages</dt><dd className="font-medium text-slate-800">{b.languages.join(", ")}</dd></div>
-              <div><dt className="text-slate-500">Found on Google for</dt><dd className="font-medium text-slate-800">{b.keyword || "—"}</dd></div>
-              <div><dt className="text-slate-500">Customers can mention</dt><dd className="font-medium text-slate-800">{b.highlights || "—"}</dd></div>
               <div><dt className="text-slate-500">Services customers pick from</dt><dd className="font-medium text-slate-800">{b.services || "The category’s list"}</dd></div>
             </dl>
             <Link href={clientPath(b.id, "details")} className={`${OUTLINE} mt-3`}><Pencil size={15} /> Edit in Details</Link>
@@ -219,10 +217,10 @@ function SuggestionsEditor({ b }: { b: ReviewBusiness }) {
             {current ? `. Written by ${current.manual ? "your team" : current.source}.` : "."} One suggestion per line.
           </p>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={14} aria-label={`${rating} star suggestions`} className={`${FIELD} mt-2 resize-y font-normal leading-relaxed`}
-            placeholder={"Best {keyword} in {city}. The sweets are always fresh.\nLoved the {thing} at {name}. Will come again."} />
+            placeholder={"Best {keyword} in {city}. The sweets are always fresh.\nLoved the service at {name}. Will come again."} />
           <p className="mt-2 rounded-xl bg-[#F3F6FA] px-3.5 py-3 text-xs leading-relaxed text-slate-600">
-            You can use <b>{"{name}"}</b>, <b>{"{city}"}</b>, <b>{"{keyword}"}</b> and <b>{"{thing}"}</b> (one of the highlights). They fill in from this
-            client&apos;s details, so &quot;Best {"{keyword}"} in {"{city}"}&quot; shows as &quot;Best {b.keyword || "sweet shop"} in {b.city || "Karnal"}&quot;. A
+            You can use <b>{"{name}"}</b>, <b>{"{city}"}</b> and <b>{"{keyword}"}</b> (what the business is, or one of its search words when its type is in
+            Categories). So &quot;Best {"{keyword}"} in {"{city}"}&quot; shows as something like &quot;Best {b.category === "Sweet Shop" ? "sweet shop" : b.category.toLowerCase()} in {b.city || "Karnal"}&quot;. A
             sentence is left out if its value is empty. Each suggestion is shown until a customer posts it, then never again. Once you save, AI only adds
             more when fewer than 6 are left.
           </p>

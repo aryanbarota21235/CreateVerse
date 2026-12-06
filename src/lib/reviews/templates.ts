@@ -367,7 +367,7 @@ function localLine(b: TemplateInput, lang: "en" | "hl" | "hi" | "pa"): string | 
   const city = b.city?.trim();
   if (!kw || !city) return null;
   const options: Record<typeof lang, string[]> = {
-    en: [`Best ${kw} in ${city}.`, `Easily one of the best ${kw}s in ${city}.`, `If you need a ${kw} in ${city}, go here.`],
+    en: [`Best ${kw} in ${city}.`, `Easily one of the best ${/(s|x|ch|sh)$/i.test(kw) ? `${kw}es` : `${kw}s`} in ${city}.`, `If you need a ${kw} in ${city}, go here.`],
     hl: [`${city} mein best ${kw}.`, `${city} mein ${kw} chahiye to yahin aaiye.`],
     hi: [`${city} में बेस्ट ${kw}।`, `${city} में ${kw} ढूँढ रहे हैं तो यहीं आइए।`],
     pa: [`${city} ਵਿੱਚ ਬੈਸਟ ${kw}।`, `${city} ਵਿੱਚ ${kw} ਲੱਭ ਰਹੇ ਹੋ ਤਾਂ ਇੱਥੇ ਆਓ।`],

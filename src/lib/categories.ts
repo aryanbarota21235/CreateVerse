@@ -43,6 +43,7 @@ export const DEFAULT_CATEGORIES: Omit<Category, "id" | "createdAt" | "library">[
   { name: "Laptop Repair", hint: "the laptop first: the problem fixed properly (not turning on, slow, broken screen, keyboard, battery, charging, heating, motherboard), works like new, data kept safe, done on time; then honest estimate with no extra charges, genuine parts, staff explaining the fault in simple words", keywords: "laptop repair shop, laptop repair, laptop service centre", services: "Laptop not turning on, Screen replacement, SSD upgrade, Battery replacement, Keyboard replacement, Charging problem, Heating problem, Motherboard repair, Windows installation" },
   { name: "Mobile Repair", hint: "the phone first: screen, battery, charging port or water damage fixed properly, works like new, quick or same day; then honest price, genuine parts, data kept safe", keywords: "mobile repair shop, phone repair", services: "Screen replacement, Battery replacement, Charging port repair, Water damage, Speaker or mic repair, Software update" },
   { name: "TV Repair", hint: "the TV first: picture and sound fixed properly, works like new; then technician on time, honest charges, genuine parts, explaining the fault", keywords: "TV repair shop, LED TV repair", services: "No picture, No sound, Panel repair, Board repair, Remote and setup" },
+  { name: "Printing & Signage", hint: "the finished work first: print quality, sharp colours, neat finishing, the design looked as wanted, sign boards and neon or LED signs that look great and last; then ready on time, helpful with the design, fair prices", keywords: "printing shop, printing press, flex printing shop, sign board shop", services: "Visiting cards, Flex printing, Neon signs, LED sign boards, Name plates, Stickers, Pamphlets, Bill books and letterheads, Wedding cards, Corporate gifts" },
   { name: "Other", hint: "", keywords: "" },
 ];
 
@@ -117,9 +118,30 @@ async function addMissingSingles(): Promise<void> {
   await db.insert("meta", { name: FIX });
 }
 
+/*
+ * Categories added to the built-in list later, each added once to databases seeded earlier
+ * (recorded in "meta", so a category the team deletes stays deleted). Skipped when a category
+ * with a similar name already exists.
+ */
+const ADDED_LATER: { fix: string; name: string; like: RegExp }[] = [
+  { fix: "category-printing-v1", name: "Printing & Signage", like: /print|sign/i },
+];
+
+async function addLaterCategories(): Promise<void> {
+  for (const a of ADDED_LATER) {
+    if (await db.findOne<{ id: string; createdAt: string; name: string }>("meta", { name: a.fix })) continue;
+    const cats = await db.list<Category>("categories");
+    if (cats.length && !cats.some((c) => a.like.test(c.name))) {
+      const d = DEFAULT_CATEGORIES.find((x) => x.name === a.name)!;
+      await db.insert<Category>("categories", { ...d, library: FAMILY_OF[d.name] ?? "general" });
+    }
+    await db.insert("meta", { name: a.fix });
+  }
+}
+
 export async function listCategories(): Promise<Category[]> {
   if (!fixed) {
-    fixing ??= addMissingSingles().then(() => void (fixed = true)).finally(() => (fixing = null));
+    fixing ??= addMissingSingles().then(addLaterCategories).then(() => void (fixed = true)).finally(() => (fixing = null));
     await fixing;
   }
   let cats = await db.list<Category>("categories");
@@ -138,17 +160,42 @@ export async function listCategories(): Promise<Category[]> {
   return cats.sort(byName);
 }
 
+/*
+ * The business type is typed in, not picked: "car dealer", "Bakery", "printing and sign board shop".
+ * When it matches a saved category (any capitals, extra spaces), that category's search words, topics
+ * and backup reviews are used. Anything else works as it is: the typed words themselves tell the AI
+ * what the business is, and backup reviews come from "Any other business". No category has to be added.
+ */
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+
 export async function getCategory(name: string): Promise<Category | null> {
-  return (await listCategories()).find((c) => c.name === name) ?? null;
+  return (await listCategories()).find((c) => sameName(c.name, name)) ?? null;
 }
+
+/** What gets saved: the saved category's own spelling when it matches ("bakery" -> "Bakery"), else the typed words, tidied. */
+export async function businessType(typed: unknown): Promise<string> {
+  const text = typeof typed === "string" ? typed.trim().replace(/\s+/g, " ").slice(0, 60) : "";
+  if (!text) return "Other";
+  return (await getCategory(text).catch(() => null))?.name ?? text;
+}
+
+/** The typed type as a search word ("car dealer"), unless it is the catch-all "Other". */
+const ownWords = (typed: string) => (sameName(typed, "Other") ? "" : typed.trim().toLowerCase());
 
 export const createCategory = (c: Omit<Category, "id" | "createdAt">) => db.insert<Category>("categories", c);
 export const updateCategory = (id: string, c: Partial<Omit<Category, "id" | "createdAt">>) => db.update<Category>("categories", id, c);
 export const deleteCategory = (id: string) => db.remove("categories", id);
 
 /** A client's own keywords, or else its category's. */
-export function keywordsFor(clientKeywords: string, category: Category | null): string[] {
-  const list = (clientKeywords.trim() ? clientKeywords : category?.keywords ?? "")
+/** A plain name for what a business does, from its category's first keyword ("sweet shop"), for AI posts and replies. */
+export async function whatItDoes(category: string): Promise<string> {
+  const cat = await getCategory(category).catch(() => null);
+  return keywordsFor("", cat, category)[0] || "local business";
+}
+
+/** Search words: the client's own, else the saved category's, else the typed business type itself. */
+export function keywordsFor(clientKeywords: string, category: Category | null, typed = ""): string[] {
+  const list = (clientKeywords.trim() ? clientKeywords : category?.keywords?.trim() ? category.keywords : ownWords(typed))
     .split(",")
     .map((k) => k.trim().replace(/^best\s+/i, "")) // reviews add "best" themselves: no "best best deal"
     .filter((k) => k.length > 2);

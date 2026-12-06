@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Check, CheckCircle2, ChevronDown } from "lucide-react";
+import { Check, CheckCircle2 } from "lucide-react";
 import { site } from "@/lib/site";
 import { SERVICE_FORM, inr, offeredServices, period, startPlan, type PublicPlan, type Service } from "./plan-format";
 import ServiceSwitch from "./service-switch";
@@ -9,7 +9,6 @@ import ServiceSwitch from "./service-switch";
 const field =
   "w-full rounded-2xl border border-[#102A43]/10 bg-white px-4 py-3 text-base text-[#102A43] placeholder:text-[#102A43]/35 outline-none transition focus:border-[#0284C7] focus:ring-4 focus:ring-[#0284C7]/10 sm:text-[15px]";
 // Native dropdown arrows sit at the very edge; hide it and draw our own, inset like the text.
-const select = `${field} cursor-pointer appearance-none pr-11`;
 const label = "mb-1.5 block text-sm font-semibold text-[#102A43]";
 
 export default function SignupForm({
@@ -134,13 +133,8 @@ export default function SignupForm({
         </div>
         <div>
           <label htmlFor="su-cat" className={label}>Type of business</label>
-          <div className="relative">
-            <select id="su-cat" name="category" defaultValue="" className={select}>
-              <option value="" disabled>Choose one</option>
-              {categories.map((c) => <option key={c}>{c}</option>)}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-[18px] -translate-y-1/2 text-[#102A43]/60" aria-hidden="true" />
-          </div>
+          <input id="su-cat" name="category" list="su-cat-list" maxLength={60} autoComplete="off" className={field} placeholder="Bakery, car dealer, clinic…" />
+          <datalist id="su-cat-list">{categories.filter((c) => c !== "Other").map((c) => <option key={c} value={c} />)}</datalist>
         </div>
         <div>
           <label htmlFor="su-city" className={label}>City</label>

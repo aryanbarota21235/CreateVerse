@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import ClientHead from "../client-head";
 import { clientFor, type ClientParams } from "./data";
+import { isAdmin } from "@/lib/admin-auth";
 
 export async function generateMetadata({ params }: ClientParams) {
+  // The title is made before the sign-in screen is decided, so a signed-out visitor gets no client name.
+  if (!(await isAdmin())) return {};
   return { title: (await clientFor((await params).id)).b.name };
 }
 
