@@ -5,6 +5,8 @@ import { agencyGoogleConfigured, googleOAuthConfigured } from "./business-profil
 import { usesGoogle, type ReviewBusiness } from "./types";
 
 export const GOOGLE_SCOPE = "https://www.googleapis.com/auth/business.manage";
+/** Read-only Google Search Console, asked for on the same link so one Allow covers the listing and the website. */
+export const SEARCH_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 export const GOOGLE_CONNECT_COOKIE = "cv_google_connect";
 export const GOOGLE_CONNECT_PATH = "/api/reviews/google";
 const CONNECTIONS = "google-reply-connections";
@@ -95,7 +97,7 @@ export async function createGoogleInvite(business: ReviewBusiness) {
 export const readGoogleInvite = (token: string) => readSigned<Invite>(token, "google-invite");
 export const readGoogleSession = (token: string) => readSigned<GoogleSession>(token, "google-session");
 
-export function googleAuthorization(invite: string, scope = GOOGLE_SCOPE) {
+export function googleAuthorization(invite: string, scope = `${GOOGLE_SCOPE} ${SEARCH_SCOPE}`) {
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const cookie = signed({ invite, state, verifier, expires: Date.now() + SESSION_SECONDS * 1000 }, "google-session");

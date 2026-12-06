@@ -2,7 +2,9 @@ import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:
 import { BadInput } from "@/lib/admin-api";
 import * as db from "@/lib/db";
 import { googleAccessToken, GoogleRequestError, googleRequest } from "./business-profile";
-import { appOrigin, clientGoogleConfigured, GOOGLE_CONNECT_PATH, key, readGoogleInvite, signed } from "./google-connections";
+import { appOrigin, clientGoogleConfigured, GOOGLE_CONNECT_PATH, key, readGoogleInvite, SEARCH_SCOPE, signed } from "./google-connections";
+
+export { SEARCH_SCOPE };
 import type { SearchReport, SearchRow, SearchTotals } from "./performance-types";
 import type { ReviewBusiness } from "./types";
 
@@ -12,7 +14,6 @@ import type { ReviewBusiness } from "./types";
  * removing it never disturbs the listing, the replies or the posts.
  */
 
-export const SEARCH_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 const COLLECTION = "search-console-connections";
 const API = "https://www.googleapis.com/webmasters/v3";
 const LINK_LIFETIME_MS = 24 * 60 * 60 * 1000;
@@ -38,14 +39,20 @@ export async function assertSearchInvite(business: ReviewBusiness | null, invite
   return business;
 }
 
-export async function saveSearchConnection(business: ReviewBusiness, expectedVersion: string | null, refreshToken: string) {
+/** The listing link also asks for Search Console: when the client allowed it, keep that too (and the website already chosen). */
+export async function saveSearchFromListing(business: ReviewBusiness, refreshToken: string) {
+  const current = await connectionFor(business);
+  await saveSearchConnection(business, current?.version ?? null, refreshToken, current?.site ?? "");
+}
+
+export async function saveSearchConnection(business: ReviewBusiness, expectedVersion: string | null, refreshToken: string, site = "") {
   const version = randomUUID();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key("search-console-token"), iv);
   cipher.setAAD(Buffer.from(`${business.id}:${version}`));
   const ciphertext = Buffer.concat([cipher.update(refreshToken, "utf8"), cipher.final()]);
   const encryptedToken = [iv, cipher.getAuthTag(), ciphertext].map((part) => part.toString("base64url")).join(".");
-  const result = await db.saveGoogleReplySettings<SearchConnection>(business.id, { version, encryptedToken, site: "" }, expectedVersion ?? undefined, COLLECTION);
+  const result = await db.saveGoogleReplySettings<SearchConnection>(business.id, { version, encryptedToken, site }, expectedVersion ?? undefined, COLLECTION);
   if (result !== "saved") throw new Error("The Google connection changed. Try again.");
 }
 

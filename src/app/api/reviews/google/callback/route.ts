@@ -2,14 +2,14 @@ import { type NextRequest, NextResponse } from "next/server";
 import { remove } from "@/lib/db";
 import { exchangeGoogleCode } from "@/lib/reviews/business-profile";
 import { assertGoogleInvite, GOOGLE_CONNECT_COOKIE, GOOGLE_CONNECT_PATH, googleRedirectUri, GOOGLE_SCOPE, getClientConnection, readGoogleInvite, readGoogleSession, saveClientConnection } from "@/lib/reviews/google-connections";
-import { assertSearchInvite, saveSearchConnection, SEARCH_SCOPE } from "@/lib/reviews/search-console";
+import { assertSearchInvite, saveSearchConnection, saveSearchFromListing, SEARCH_SCOPE } from "@/lib/reviews/search-console";
 import { getBusiness } from "@/lib/reviews/store";
 
-function result(connected: boolean, forSearch = false) {
+function result(connected: boolean, forSearch = false, withSearch = false) {
   const title = connected ? "Google account connected" : "Google connection could not be completed";
   const message = connected
     ? forSearch ? "CreateVerse can now read your website's Google Search numbers. It cannot change anything. You can close this tab."
-      : "CreateVerse can now select your Business Profile. Auto-replies require your separate approval. You can close this tab."
+      : `CreateVerse can now select your Business Profile${withSearch ? " and read your website's Google Search numbers" : ""}. Auto-replies require your separate approval. You can close this tab.`
     : "Open your original connection link and try again, or ask CreateVerse for a new link.";
   const response = new NextResponse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><main style="max-width:38rem;margin:12vh auto;padding:1.5rem;font:1rem system-ui,sans-serif"><h1>${title}</h1><p>${message}</p></main></html>`, {
     status: connected ? 200 : 400,
@@ -45,7 +45,12 @@ export async function GET(request: NextRequest) {
       if (connected) await remove("google-reply-connections", business.id, { field: "version", value: connected.version });
       return result(false);
     }
-    return result(true);
+    // Search Console rides on the same Allow when the client left it ticked; the listing works either way.
+    let withSearch = false;
+    if (token.scope.split(/\s+/).includes(SEARCH_SCOPE)) {
+      withSearch = await saveSearchFromListing(business, token.refresh_token).then(() => true, () => false);
+    }
+    return result(true, false, withSearch);
   } catch {
     // The OAuth code, tokens and signed invitation are never logged.
     return result(false);

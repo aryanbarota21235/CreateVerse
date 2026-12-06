@@ -233,7 +233,8 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
         <div className="space-y-3 px-5 py-5 text-[13px] text-slate-600">
           <p>
             This shows how often the client’s <b className="text-[#102A43]">website</b> came up in Google Search and was clicked, from Google Search Console.
-            It needs one more permission from Google, read-only, separate from the listing. Whoever has the website in Search Console opens the link once and presses Allow.
+            New Google connection links (Auto-replies or Google posts) now ask for this too, so a client connected from now on gets it with the same Allow.
+            A client connected earlier can get it without touching the listing: send the link below to whoever has the website in Search Console.
           </p>
           {!search.configured ? <Problem message="The Google connection keys are not set on this site yet, so a link cannot be made." /> : link ? (
             <div className="flex min-w-0 flex-wrap items-center gap-2">

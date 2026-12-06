@@ -140,7 +140,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
   const missing = setup.missingServerSettings;
   const phone = business.phone.replace(/\D/g, "");
   const whatsapp = invite && phone
-    ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(`Hi, please open this link and sign in with the Google account that manages ${business.name} on Google Maps, then press Allow. It lets CreateVerse reply to your Google reviews. The link works once, for 24 hours.\n\n${invite}`)}`
+    ? `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(`Hi, please open this link and sign in with the Google account that manages ${business.name} on Google Maps, then press Allow. It lets CreateVerse reply to your Google reviews and read your Google numbers (listing and website). The link works once, for 24 hours.\n\n${invite}`)}`
     : "";
 
   async function save(event: React.FormEvent) {
