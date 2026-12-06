@@ -3,7 +3,7 @@ import { postedReplies, replySettingsFor } from "./auto-replies";
 import { googleAccessToken, GoogleRequestError, listDailyMetrics, listSearchKeywords, type DailyMetric } from "./business-profile";
 import { getClientConnection, refreshTokenFor } from "./google-connections";
 import { listPosts } from "./google-posts";
-import type { MonthNumbers, PerformanceReport, SearchedWord } from "./performance-types";
+import { addDays, addMonthsToFirst, dayName, earliestDay, periodBefore, type DayNumbers, type PerformanceReport, type SearchedWord } from "./performance-types";
 import { todayIST, usesGoogle, type ReviewBusiness } from "./types";
 
 /*
@@ -11,26 +11,15 @@ import { todayIST, usesGoogle, type ReviewBusiness } from "./types";
  * connection Auto-replies and Google posts use. Nothing is stored: Google keeps about 18 months.
  */
 
-const FIELD: Record<DailyMetric, keyof Pick<MonthNumbers, "views" | "calls" | "directions" | "website" | "messages" | "bookings">> = {
-  BUSINESS_IMPRESSIONS_DESKTOP_MAPS: "views", BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: "views",
-  BUSINESS_IMPRESSIONS_MOBILE_MAPS: "views", BUSINESS_IMPRESSIONS_MOBILE_SEARCH: "views",
-  CALL_CLICKS: "calls", BUSINESS_DIRECTION_REQUESTS: "directions", WEBSITE_CLICKS: "website",
-  BUSINESS_CONVERSATIONS: "messages", BUSINESS_BOOKINGS: "bookings",
+/** Where each of Google's counts goes in a day's row. A view is counted under where it was seen, and again under "mobile" when it was on a phone. */
+const FIELDS: Record<DailyMetric, (keyof Omit<DayNumbers, "date">)[]> = {
+  BUSINESS_IMPRESSIONS_DESKTOP_MAPS: ["maps"], BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: ["search"],
+  BUSINESS_IMPRESSIONS_MOBILE_MAPS: ["maps", "mobile"], BUSINESS_IMPRESSIONS_MOBILE_SEARCH: ["search", "mobile"],
+  CALL_CLICKS: ["calls"], BUSINESS_DIRECTION_REQUESTS: ["directions"], WEBSITE_CLICKS: ["website"],
+  BUSINESS_CONVERSATIONS: ["messages"], BUSINESS_BOOKINGS: ["bookings"],
 };
 
-/** "YYYY-MM" for the month `back` months before the month of `day`. */
-function monthBefore(day: string, back: number) {
-  const d = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() - back);
-  return d.toISOString().slice(0, 7);
-}
-
-const lastDayOf = (month: string) => {
-  const d = new Date(`${month}-01T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() + 1);
-  d.setUTCDate(0);
-  return d.toISOString().slice(0, 10);
-};
+const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
 
 /** What Google said, in words the admin can act on. */
 function problem(e: unknown) {
@@ -45,54 +34,77 @@ function problem(e: unknown) {
   return e instanceof Error ? e.message : "Google's numbers could not be read. Try again.";
 }
 
-export async function performanceReport(business: ReviewBusiness): Promise<PerformanceReport> {
+/** The numbers between two days (both included), with the same length of time just before. No dates given: last month. */
+export async function performanceReport(business: ReviewBusiness, range: { from?: string; to?: string } = {}): Promise<PerformanceReport> {
   if (!usesGoogle(business)) throw new BadInput("Performance needs a service that uses Google: Auto-replies or Google posts.");
   const profile = await replySettingsFor(business);
   if (!profile.locationId) throw new BadInput("Connect the client's Google account and choose the listing first.");
 
   const today = todayIST();
-  const names = Array.from({ length: 6 }, (_, i) => monthBefore(today, 6 - i));
-  const months = new Map<string, MonthNumbers>(names.map((month) => [month, { month, views: 0, calls: 0, directions: 0, website: 0, messages: 0, bookings: 0, replies: 0, posts: 0 }]));
+  const from = range.from || addMonthsToFirst(today, -1);
+  const to = range.to || addDays(addMonthsToFirst(today, 0), -1);
+  if (!validDay(from) || !validDay(to)) throw new BadInput("Pick both dates.");
+  if (from > to) throw new BadInput("The first date must be on or before the second.");
+  if (to >= today) throw new BadInput("Pick dates before today: Google has no numbers for today yet.");
+  if (from < earliestDay()) throw new BadInput(`Google keeps about 18 months. Pick a first date on or after ${dayName(earliestDay(), true)}.`);
+
+  // Further back than Google keeps, there is nothing to compare with.
+  const before = periodBefore(from, to);
+  const compare = before.from >= earliestDay();
+  const start = compare ? before.from : from;
+  const rows = new Map<string, DayNumbers>();
+  for (let day = start; day <= to; day = addDays(day, 1)) {
+    rows.set(day, { date: day, search: 0, maps: 0, mobile: 0, calls: 0, directions: 0, website: 0, messages: 0, bookings: 0 });
+  }
   const signal = AbortSignal.timeout(25_000);
 
   let accessToken: string;
   try {
     accessToken = await googleAccessToken(refreshTokenFor(await getClientConnection(business)));
-    for (const series of await listDailyMetrics(accessToken, profile.locationId, `${names[0]}-01`, lastDayOf(names[5]), signal)) {
-      const field = FIELD[series.dailyMetric];
-      if (!field) continue;
+    for (const series of await listDailyMetrics(accessToken, profile.locationId, start, to, signal)) {
+      const fields = FIELDS[series.dailyMetric];
+      if (!fields) continue;
       for (const { date, value } of series.timeSeries?.datedValues ?? []) {
-        const row = months.get(`${date.year}-${String(date.month).padStart(2, "0")}`);
-        if (row) row[field] += Number(value) || 0;
+        const row = rows.get(`${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`);
+        if (row) for (const field of fields) row[field] += Number(value) || 0;
       }
     }
   } catch (e) {
     throw new BadInput(problem(e));
   }
+  const all = [...rows.values()];
 
-  // Our own work in the same months, from our own records.
+  // Our own work between the same dates, from our own records.
   const [replies, posts] = await Promise.all([postedReplies(business.id), listPosts(business.id)]);
-  const istMonth = (iso: string) => new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOString().slice(0, 7);
-  for (const reply of replies) { const row = months.get(istMonth(reply.createdAt)); if (row) row.replies++; }
-  for (const post of posts) { const row = post.status === "posted" && post.postedAt ? months.get(istMonth(post.postedAt)) : undefined; if (row) row.posts++; }
+  const inRange = (iso: string) => {
+    const day = new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    return day >= from && day <= to;
+  };
 
-  // Searched words come a month at a time and can be late: take the newest of the last two months that has any.
+  // Searched words come by whole month and can be late: the months the dates touch, or the month before when Google has none yet.
   let words: SearchedWord[] = [];
-  let wordsMonth = names[5];
+  let [wordsFrom, wordsTo] = [from.slice(0, 7), to.slice(0, 7)];
   let wordsProblem = "";
   try {
-    for (const month of [names[5], names[4]]) {
-      const rows = await listSearchKeywords(accessToken, profile.locationId, month, signal);
-      words = rows.map(({ searchKeyword, insightsValue }) => {
+    const earlier = addMonthsToFirst(from, -1).slice(0, 7);
+    for (const [first, last] of [[wordsFrom, wordsTo], [earlier, earlier]]) {
+      const found = await listSearchKeywords(accessToken, profile.locationId, first, last, signal);
+      words = found.map(({ searchKeyword, insightsValue }) => {
         const exact = Number(insightsValue?.value);
         return exact > 0 ? { keyword: searchKeyword, count: exact, under: false } : { keyword: searchKeyword, count: Number(insightsValue?.threshold) || 0, under: true };
       }).filter((word) => word.keyword && word.count > 0)
         .sort((a, b) => Number(a.under) - Number(b.under) || b.count - a.count).slice(0, 25);
-      if (words.length) { wordsMonth = month; break; }
+      if (words.length) { [wordsFrom, wordsTo] = [first, last]; break; }
     }
   } catch (e) {
     wordsProblem = problem(e);
   }
 
-  return { months: [...months.values()], wordsMonth, words, wordsProblem };
+  return {
+    from, to, days: all.filter((d) => d.date >= from),
+    beforeFrom: before.from, beforeTo: before.to, before: compare ? all.filter((d) => d.date < from) : [],
+    replies: replies.filter((reply) => inRange(reply.createdAt)).length,
+    posts: posts.filter((post) => post.status === "posted" && post.postedAt && inRange(post.postedAt)).length,
+    wordsFrom, wordsTo, words, wordsProblem,
+  };
 }

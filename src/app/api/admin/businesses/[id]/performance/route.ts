@@ -4,11 +4,12 @@ import { getBusiness } from "@/lib/reviews/store";
 
 export const maxDuration = 60;
 
-/** The client's Google numbers for the last six months, read live from Google. */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+/** The client's Google numbers between two days (?from=YYYY-MM-DD&to=YYYY-MM-DD; last month when left out), read live from Google. */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return adminRoute(async () => {
     const business = await getBusiness((await params).id);
     if (!business) throw new BadInput("Client not found.");
-    return { report: await performanceReport(business) };
+    const query = new URL(req.url).searchParams;
+    return { report: await performanceReport(business, { from: query.get("from") ?? "", to: query.get("to") ?? "" }) };
   });
 }

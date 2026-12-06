@@ -191,16 +191,17 @@ export async function listDailyMetrics(accessToken: string, locationId: string, 
 
 export type SearchKeyword = { searchKeyword: string; insightsValue?: { value?: string; threshold?: string } };
 
-/** The words people typed on Google that showed this listing, for one month ("YYYY-MM"). Google hides exact counts under a small threshold. */
-export async function listSearchKeywords(accessToken: string, locationId: string, month: string, signal: AbortSignal) {
+/** The words people typed on Google that showed this listing, added up over the months given ("YYYY-MM", both included). Google hides exact counts under a small threshold. */
+export async function listSearchKeywords(accessToken: string, locationId: string, fromMonth: string, toMonth: string, signal: AbortSignal) {
   if (!validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
-  const [year, monthOfYear] = month.split("-").map(Number);
+  const [fromYear, fromMonthOfYear] = fromMonth.split("-").map(Number);
+  const [toYear, toMonthOfYear] = toMonth.split("-").map(Number);
   const rows: SearchKeyword[] = [];
   let pageToken = "";
   do {
     const params = new URLSearchParams({
-      "monthlyRange.start_month.year": String(year), "monthlyRange.start_month.month": String(monthOfYear),
-      "monthlyRange.end_month.year": String(year), "monthlyRange.end_month.month": String(monthOfYear),
+      "monthlyRange.start_month.year": String(fromYear), "monthlyRange.start_month.month": String(fromMonthOfYear),
+      "monthlyRange.end_month.year": String(toYear), "monthlyRange.end_month.month": String(toMonthOfYear),
       pageSize: "100", ...(pageToken ? { pageToken } : {}),
     });
     const page = await googleRequest<{ searchKeywordsCounts?: SearchKeyword[]; nextPageToken?: string }>(

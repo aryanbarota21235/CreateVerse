@@ -1,17 +1,19 @@
-/** What a listing got in one calendar month, from Google, with our own work beside it. */
-export interface MonthNumbers {
-  /** "YYYY-MM" */
-  month: string;
-  /** Times the listing was shown on Google Search and Maps. */
-  views: number;
+import { todayIST } from "./types";
+
+/** What a listing got on one day, from Google. */
+export interface DayNumbers {
+  /** "YYYY-MM-DD" */
+  date: string;
+  /** People who saw the listing on Google Search, and on Google Maps. Views are the two added together. */
+  search: number;
+  maps: number;
+  /** How many of those views were on a phone; the rest were on a computer. */
+  mobile: number;
   calls: number;
   directions: number;
   website: number;
   messages: number;
   bookings: number;
-  /** Replies our auto-replies posted and Google posts we sent in that month. */
-  replies: number;
-  posts: number;
 }
 
 export interface SearchedWord {
@@ -22,17 +24,74 @@ export interface SearchedWord {
 }
 
 export interface PerformanceReport {
-  /** The last six full months, oldest first. */
-  months: MonthNumbers[];
-  /** The month the searched words are for (the newest month Google has them for), and the words, most searched first. */
-  wordsMonth: string;
+  /** The dates asked for, one row per day, oldest first. */
+  from: string;
+  to: string;
+  days: DayNumbers[];
+  /** The same length of time just before, to compare with. Empty when it is further back than Google keeps. */
+  beforeFrom: string;
+  beforeTo: string;
+  before: DayNumbers[];
+  /** Replies our auto-replies posted and Google posts we sent between the dates. */
+  replies: number;
+  posts: number;
+  /** Google gives searched words by whole month only: the months they are for ("YYYY-MM"), and the words, most searched first. */
+  wordsFrom: string;
+  wordsTo: string;
   words: SearchedWord[];
   /** Set when Google would not give the searched words, so the rest still shows. */
   wordsProblem: string;
 }
 
+export const viewsOf = (d: DayNumbers) => d.search + d.maps;
 /** Calls, direction requests, website clicks, messages and bookings: people who did something, not only looked. */
-export const leadsOf = (m: MonthNumbers) => m.calls + m.directions + m.website + m.messages + m.bookings;
+export const leadsOf = (d: DayNumbers) => d.calls + d.directions + d.website + d.messages + d.bookings;
 
+// ---------- dates ("YYYY-MM-DD"), shared by the page and the server ----------
+
+export function addDays(day: string, n: number) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The same day of the month `n` months later (or earlier); the 1st stays the 1st. */
+export function addMonthsToFirst(day: string, n: number) {
+  const d = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+
+/** How many whole calendar months the dates cover exactly (1 Oct to 30 Nov is 2), or 0 when they do not. */
+export function wholeMonths(from: string, to: string) {
+  if (!from.endsWith("-01") || addDays(to, 1).slice(8) !== "01") return 0;
+  const [fy, fm] = from.split("-").map(Number);
+  const [ty, tm] = addDays(to, 1).split("-").map(Number);
+  return (ty - fy) * 12 + (tm - fm);
+}
+
+/** Google's numbers take a few days to settle, so the newest day offered is three days back. */
+export const latestDay = () => addDays(todayIST(), -3);
+/** Google keeps about 18 months. */
+export const earliestDay = () => addMonthsToFirst(todayIST(), -18);
+
+/** The time just before `from`..`to` to compare with: whole months against whole months, otherwise the same number of days. */
+export function periodBefore(from: string, to: string) {
+  const months = wholeMonths(from, to);
+  return { from: months ? addMonthsToFirst(from, -months) : addDays(from, -daysBetween(from, to)), to: addDays(from, -1) };
+}
+
+export const dayName = (day: string, year = false) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 export const monthName = (month: string, long = false) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: long ? "long" : "short", year: long ? "numeric" : "2-digit", timeZone: "UTC" });
+  new Date(`${month.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: long ? "long" : "short", year: long ? "numeric" : "2-digit", timeZone: "UTC" });
+
+/** "November 2026", "October to November 2026" or "5 Nov to 3 Dec 2026". */
+export function rangeName(from: string, to: string) {
+  const months = wholeMonths(from, to);
+  if (months === 1) return monthName(from, true);
+  if (months > 1) return `${from.slice(0, 4) === to.slice(0, 4) ? monthName(from, true).replace(/ \d{4}$/, "") : monthName(from, true)} to ${monthName(to, true)}`;
+  return from === to ? dayName(from, true) : `${dayName(from, from.slice(0, 4) !== to.slice(0, 4))} to ${dayName(to, true)}`;
+}
