@@ -107,7 +107,7 @@ export async function performanceReport(business: ReviewBusiness, range: { from?
         const exact = Number(insightsValue?.value);
         return exact > 0 ? { keyword: searchKeyword, count: exact, under: false } : { keyword: searchKeyword, count: Number(insightsValue?.threshold) || 0, under: true };
       }).filter((word) => word.keyword && word.count > 0)
-        .sort((a, b) => Number(a.under) - Number(b.under) || b.count - a.count).slice(0, 25);
+        .sort((a, b) => Number(a.under) - Number(b.under) || b.count - a.count).slice(0, 300);
       if (words.length) { [wordsFrom, wordsTo] = [first, last]; break; }
     }
   } catch (e) {

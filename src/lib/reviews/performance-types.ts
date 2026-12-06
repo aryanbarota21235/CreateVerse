@@ -145,7 +145,8 @@ export interface ReviewsSummary {
 
 export interface ListingCheck { label: string; done: boolean; tip: string }
 export interface ListingHealth { checks: ListingCheck[]; photos: number | null; newestPhoto: string; newestPost: string; postsInDates: number | null }
-export interface WordMove { keyword: string; now: number; was: number }
+/** A searched word in the last full month and the month before. `under` = Google only says "fewer than 15" (count 0 = not listed at all). */
+export interface WordMove { keyword: string; now: number; was: number; nowUnder: boolean; wasUnder: boolean }
 
 /** Each part comes with its own problem line, so one part failing never hides the others. */
 export interface PerformanceExtras {
@@ -170,5 +171,26 @@ export interface SearchReport {
   before: SearchTotals | null;
   queries: SearchRow[];
   pages: SearchRow[];
+  /** Clicks by phone, computer and tablet, and by country (Google gives no city). */
+  devices: SearchRow[];
+  countries: SearchRow[];
   problem: string;
 }
+
+/**
+ * Searches worth working on for the website: Google already shows it for them, but not at the top
+ * (position 4 to 20, the lower half of page one and page two), most shown first. Moving these up
+ * brings the most new clicks for the least work.
+ */
+export function searchesToWorkOn(queries: SearchRow[]) {
+  return queries.filter((q) => q.position >= 3.5 && q.position <= 20 && q.shown >= 5).sort((a, b) => b.shown - a.shown);
+}
+
+/** Words people typed to find the listing that the website does not show for on page one: ideas for the website's pages. */
+export function wordsMissingFromSite(words: SearchedWord[], queries: SearchRow[]) {
+  const onSite = new Map(queries.map((q) => [q.name.toLowerCase().trim(), q]));
+  return words.map((w) => ({ ...w, site: onSite.get(w.keyword.toLowerCase().trim()) ?? null })).filter((w) => !w.site || w.site.position > 10);
+}
+
+const COUNTRY: Record<string, string> = { ind: "India", usa: "United States", gbr: "United Kingdom", can: "Canada", aus: "Australia", are: "UAE", nzl: "New Zealand", deu: "Germany", sgp: "Singapore", sau: "Saudi Arabia", pak: "Pakistan", npl: "Nepal", bgd: "Bangladesh", zzz: "Unknown" };
+export const countryName = (code: string) => COUNTRY[code.toLowerCase()] ?? code.toUpperCase();

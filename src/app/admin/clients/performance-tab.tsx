@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Check, Eye, Gauge, Globe, MapPin, MessageCircle, Minus, Phone, RefreshCw, Search, Star, Users, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check, Eye, FileText, Gauge, Globe, MapPin, MessageCircle, Minus, Phone, RefreshCw, Search, Star, Users, X } from "lucide-react";
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import {
   addDays, addMonthsToFirst, bandOf, dayName, daysBetween, earliestDay, latestDay, leadsOf, monthName, rangeName, scoreOf, sum, viewsOf, wholeMonths,
-  type DayNumbers, type PerformanceExtras, type PerformanceReport, type SearchReport, type SearchRow,
+  countryName, searchesToWorkOn, wordsMissingFromSite, type DayNumbers, type PerformanceExtras, type SearchedWord, type PerformanceReport, type SearchReport, type SearchRow,
 } from "@/lib/reviews/performance-types";
 import { hasReviewReplies, todayIST, type ReviewBusiness } from "@/lib/reviews/types";
 import { Empty, Panel, Problem, TABLE, TD, TH, TR } from "../ui";
@@ -16,17 +16,17 @@ const num = (n: number) => n.toLocaleString("en-IN");
 
 /** The numbers the page shows, each with where Google gets it from, in plain words. */
 const METRICS: { id: string; label: string; icon: typeof Eye; value: (d: DayNumbers) => number; means: string }[] = [
-  { id: "views", label: "Views", icon: Eye, value: viewsOf,
+  { id: "views", label: "Views on Google", icon: Eye, value: viewsOf,
     means: "People who saw this listing on Google Search or Google Maps. Google counts a person once a day, however many times they look." },
   { id: "leads", label: "Leads", icon: Users, value: leadsOf,
-    means: "Our own total, not Google’s: calls, direction requests, website clicks, messages and bookings added together. These are people who did something, not only looked." },
-  { id: "calls", label: "Calls", icon: Phone, value: (d) => d.calls,
+    means: "Everyone who tapped a button on the Google listing: Call, Directions, Website, Message or Book, added together. These people did something, not only looked. Enquiry forms on the website are not counted here." },
+  { id: "calls", label: "Call taps", icon: Phone, value: (d) => d.calls,
     means: "Taps on the Call button on the listing. Someone who reads the number and dials it by hand is not counted." },
-  { id: "directions", label: "Direction requests", icon: MapPin, value: (d) => d.directions,
+  { id: "directions", label: "Direction taps", icon: MapPin, value: (d) => d.directions,
     means: "People who pressed the Directions button on the listing, to have Google Maps show them the way to the shop." },
-  { id: "website", label: "Website clicks", icon: Globe, value: (d) => d.website,
-    means: "Taps on the Website button on the listing. The website is the one saved on the Google listing itself. Visits that reach the site any other way are not counted here." },
-  { id: "messages", label: "Messages and bookings", icon: MessageCircle, value: (d) => d.messages + d.bookings,
+  { id: "website", label: "Website taps", icon: Globe, value: (d) => d.website,
+    means: "Taps on the Website button on the Google listing, which open the website saved on the listing. People who reach the website from normal Google search results are in “Website in Google Search” further down." },
+  { id: "messages", label: "Message and booking taps", icon: MessageCircle, value: (d) => d.messages + d.bookings,
     means: "Taps on the WhatsApp or message button on the listing, and bookings made with a Book button on it. Many listings have neither, so this is often 0." },
 ];
 
@@ -183,7 +183,12 @@ const DATE = "h-9 rounded-lg border-0 bg-[#102A43]/[0.05] px-2.5 text-[13px] fon
 
 type Own = Range & { cfrom: string; cto: string };
 
-const pagePath = (url: string) => url.replace(/^https?:\/\/[^/]+/, "") || "/";
+/** A page's address without the website and without tracking bits; Google's own booking links on the listing say so. */
+const pagePath = (url: string) => {
+  const path = url.replace(/^https?:\/\/[^/]+/, "") || "/";
+  return path.includes("rwg_token=") ? `${path.split("?")[0]} (from the Google listing)` : path.split("?")[0] || "/";
+};
+const COLS = "grid grid-cols-[1.25rem_minmax(0,1fr)_3.5rem_3rem_3.25rem] items-center gap-2 sm:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4rem_4rem]";
 
 /** One row of the top searches or top pages; tapping it opens what it is made of: the pages a search opened, or the searches that reached a page. */
 function SearchLine({ api, from, to, row, n, page }: { api: string; from: string; to: string; row: SearchRow; n: number; page: boolean }) {
@@ -205,13 +210,13 @@ function SearchLine({ api, from, to, row, n, page }: { api: string; from: string
   };
   return (
     <li className="border-b border-[#102A43]/[0.05] last:border-0">
-      <button type="button" aria-expanded={open} onClick={() => { void toggle(); }} className="flex w-full min-w-0 items-center gap-3 py-2 text-left hover:bg-slate-50">
-        <span className="w-5 shrink-0 text-right text-xs font-semibold text-slate-400">{n}</span>
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-900" title={row.name}>{page ? pagePath(row.name) : row.name}</span>
-        <span className="hidden shrink-0 text-xs text-slate-500 sm:inline">shown {num(row.shown)} · place {row.position.toFixed(1)}</span>
-        <span className="w-16 shrink-0 text-right text-[13px] font-semibold text-[#102A43]">{num(row.clicks)} <span className="text-xs font-normal text-slate-500">{row.clicks === 1 ? "click" : "clicks"}</span></span>
+      <button type="button" aria-expanded={open} onClick={() => { void toggle(); }} className={`${COLS} w-full py-2 text-left hover:bg-slate-50`}>
+        <span className="text-right text-xs font-semibold text-slate-400">{n}</span>
+        <span className="truncate text-[13px] font-medium text-slate-900" title={row.name}>{page ? pagePath(row.name) : row.name}</span>
+        <span className="text-right text-xs text-slate-600">{num(row.shown)}</span>
+        <span className="text-right text-xs text-slate-600">{row.position.toFixed(1)}</span>
+        <span className="text-right text-[13px] font-semibold text-[#102A43]">{num(row.clicks)}</span>
       </button>
-      <p className="-mt-1 pb-1.5 pl-8 text-xs text-slate-500 sm:hidden">shown {num(row.shown)} · place {row.position.toFixed(1)}</p>
       {error && <p className="pb-2 pl-8 text-xs text-rose-700">{error}</p>}
       {open && (
         <div className="mb-2 ml-8 rounded-lg bg-slate-50 px-3 py-2">
@@ -221,8 +226,8 @@ function SearchLine({ api, from, to, row, n, page }: { api: string; from: string
               {rows.map((r) => (
                 <li key={r.name} className="flex min-w-0 items-center gap-2 py-1 text-xs">
                   <span className="min-w-0 flex-1 truncate text-slate-800" title={r.name}>{page ? r.name : pagePath(r.name)}</span>
-                  <span className="shrink-0 text-slate-500">place {r.position.toFixed(1)}</span>
-                  <span className="w-14 shrink-0 text-right font-semibold text-[#102A43]">{num(r.clicks)} {r.clicks === 1 ? "click" : "clicks"}</span>
+                  <span className="shrink-0 text-slate-500">position {r.position.toFixed(1)}</span>
+                  <span className="w-16 shrink-0 text-right font-semibold text-[#102A43]">{num(r.clicks)} {r.clicks === 1 ? "click" : "clicks"}</span>
                 </li>
               ))}
             </ul>
@@ -233,10 +238,81 @@ function SearchLine({ api, from, to, row, n, page }: { api: string; from: string
   );
 }
 
+/** What to work on for SEO, from the website's own searches and the words people used to find the listing. */
+function Ideas({ search, words, wordsWhen }: { search: SearchReport; words: SearchedWord[]; wordsWhen: string }) {
+  const close = searchesToWorkOn(search.queries);
+  const missing = wordsMissingFromSite(words, search.queries);
+  if (!close.length && !missing.length) return null;
+  const where = (p: number) => (p <= 10 ? "Page 1, lower half" : "Page 2");
+  return (
+    <div className="grid gap-x-6 border-t border-[#102A43]/[0.06] 2xl:grid-cols-2">
+      <div className="min-w-0">
+        <p className="px-5 pt-4 text-[13px] font-semibold text-[#102A43]">Searches to work on</p>
+        <p className="px-5 text-xs text-slate-500">Google already shows the website for these, but not near the top. Moving them up brings the most new visitors: use them in page titles, headings and new pages.</p>
+        {close.length === 0 ? <p className="px-5 py-3 text-[13px] text-slate-500">None in these dates: the website is either at the top or not shown.</p> : (
+          <ShowAll items={close} first={10}>
+            {(shown) => (
+              <table className={`${TABLE} table-fixed`}>
+                <thead><tr><th className={`${WRAP_TH} w-[50%]`}>Search</th><th className={WRAP_TH}>Appeared</th><th className={WRAP_TH}>Position now</th></tr></thead>
+                <tbody>
+                  {shown.map((q) => (
+                    <tr key={q.name} className={TR}>
+                      <td className={`${TD} truncate font-medium text-slate-900`} title={q.name}>{q.name}</td>
+                      <td className={TD}>{num(q.shown)}</td>
+                      <td className={TD}>{q.position.toFixed(1)} <span className="block text-[11px] text-slate-400">{where(q.position)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </ShowAll>
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="px-5 pt-4 text-[13px] font-semibold text-[#102A43]">Suggested words for the website</p>
+        <p className="px-5 text-xs text-slate-500">People typed these on Google to find the listing ({wordsWhen}), but the website is not on page one for them. These are local searches, from people who saw the listing.</p>
+        {missing.length === 0 ? <p className="px-5 py-3 text-[13px] text-slate-500">The website already shows on page one for every word people used to find the listing.</p> : (
+          <ShowAll items={missing} first={10}>
+            {(shown) => (
+              <table className={`${TABLE} table-fixed`}>
+                <thead><tr><th className={`${WRAP_TH} w-[50%]`}>Searched words</th><th className={WRAP_TH}>Saw the listing</th><th className={WRAP_TH}>Website now</th></tr></thead>
+                <tbody>
+                  {shown.map((w) => (
+                    <tr key={w.keyword} className={TR}>
+                      <td className={`${TD} truncate font-medium text-slate-900`} title={w.keyword}>{w.keyword}</td>
+                      <td className={TD}>{w.under ? `under ${w.count}` : num(w.count)}</td>
+                      <td className={TD}>{w.site ? `Position ${w.site.position.toFixed(1)}` : <span className="text-rose-700">Not shown</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </ShowAll>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The first few of a long list, and a button for the rest. */
+function ShowAll<T>({ items, first, children }: { items: T[]; first: number; children: (shown: T[]) => React.ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {children(all ? items : items.slice(0, first))}
+      {items.length > first && (
+        <button type="button" onClick={() => setAll(!all)} className="mx-5 mb-4 mt-1 text-xs font-semibold text-accent hover:underline">
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </>
+  );
+}
+
 const siteName = (site: string) => site.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
 
 /** The client's website in Google Search, from Google Search Console: its own read-only Google connection, made with a link. */
-function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: string; to: string; cfrom: string; cto: string }) {
+function WebsiteSearch({ b, from, to, cfrom, cto, words, wordsWhen }: { b: ReviewBusiness; from: string; to: string; cfrom: string; cto: string; words: SearchedWord[]; wordsWhen: string }) {
   const [search, setSearch] = useState<SearchReport | null>(null);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
@@ -306,21 +382,31 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
   const { now, before } = search;
   const rate = (t: { clicks: number; shown: number }) => (t.shown ? (t.clicks / t.shown) * 100 : 0);
   const tiles = now ? [
-    { label: "Clicks", value: num(now.clicks), moved: before ? change(now.clicks, before.clicks) : null, was: before ? num(before.clicks) : "" },
-    { label: "Times shown", value: num(now.shown), moved: before ? change(now.shown, before.shown) : null, was: before ? num(before.shown) : "" },
-    { label: "Clicks per 100 times shown", value: rate(now).toFixed(1), moved: null, was: before ? rate(before).toFixed(1) : "" },
-    { label: "Average place, all searches", value: now.position ? now.position.toFixed(1) : "–", moved: null, was: before?.position ? before.position.toFixed(1) : "" },
+    { label: "Clicks to the website", value: num(now.clicks), moved: before ? change(now.clicks, before.clicks) : null, was: before ? num(before.clicks) : "" },
+    { label: "Times the website appeared in Google", value: num(now.shown), moved: before ? change(now.shown, before.shown) : null, was: before ? num(before.shown) : "" },
+    { label: "Clicks for every 100 appearances", value: rate(now).toFixed(1), moved: null, was: before ? rate(before).toFixed(1) : "" },
+    { label: "Average position (1 is the top result)", value: now.position ? now.position.toFixed(1) : "–", moved: null, was: before?.position ? before.position.toFixed(1) : "" },
   ] : [];
-  const list = (heading: string, rows: SearchReport["queries"], page = false) => (
+  const list = (heading: string, sub: string, rows: SearchReport["queries"], page = false) => (
     <div className="min-w-0">
-      <p className={`${TAG} px-5 pt-4`}>{heading}</p>
+      <p className="px-5 pt-4 text-[13px] font-semibold text-[#102A43]">{heading}</p>
+      <p className="px-5 text-xs text-slate-500">{sub}</p>
       {rows.length === 0 ? <p className="px-5 py-3 text-[13px] text-slate-500">Nothing in these dates.</p> : (
-        <ul className="px-5 py-2">
-          {rows.map((r, i) => <SearchLine key={r.name} api={api} from={from} to={to} row={r} n={i + 1} page={page} />)}
-        </ul>
+        <ShowAll items={rows} first={10}>
+          {(shown) => (
+            <div className="px-5 pt-2">
+              <div className={`${COLS} border-b border-[#102A43]/[0.08] pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400`}>
+                <span /><span>{page ? "Page" : "Search"}</span><span className="text-right">Appeared</span><span className="text-right">Position</span><span className="text-right">Clicks</span>
+              </div>
+              <ul>{shown.map((r, i) => <SearchLine key={r.name} api={api} from={from} to={to} row={r} n={i + 1} page={page} />)}</ul>
+            </div>
+          )}
+        </ShowAll>
       )}
     </div>
   );
+  const deviceWord: Record<string, string> = { MOBILE: "Phone", DESKTOP: "Computer", TABLET: "Tablet" };
+  const deviceClicks = Math.max(1, search.devices.reduce((t, d) => t + d.clicks, 0));
   return (
     <Panel title={title} actions={search.site ? <span className="text-xs font-semibold text-slate-500">{siteName(search.site)}</span> : undefined}>
       {search.problem ? <div className="px-5 pb-2"><Problem message={search.problem} /></div> : !search.site ? (
@@ -342,13 +428,39 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
               );
             })}
           </div>
-          <div className="grid grid-cols-1 border-t border-[#102A43]/[0.06] lg:grid-cols-2">
-            {list("Top 10 searches", search.queries)}
-            {list("Top 10 pages", search.pages, true)}
+          <div className="grid grid-cols-1 border-t border-[#102A43]/[0.06] 2xl:grid-cols-2">
+            {list("What people typed in Google", "The searches where the website came up, most clicks first. Tap one to see which pages it opened.", search.queries)}
+            {list("Pages people opened from Google", "The website’s pages that got visitors from Google, most clicks first. Tap one to see what people searched to reach it.", search.pages, true)}
           </div>
-          <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">
-            Two separate lists, each sorted by clicks: a search and the page beside it are not a pair. Tap a search to see which pages it opened, or a page to see what people searched to reach it.
-            “Place” is the average position on Google for that search; the place at the top is the average over every search, so name searches for client pages pull it down.
+          <Ideas search={search} words={words} wordsWhen={wordsWhen} />
+          {search.countries.length > 0 && (
+            <div className="border-t border-[#102A43]/[0.06] px-5 py-4">
+              <p className="text-[13px] font-semibold text-[#102A43]">Clicks by country</p>
+              <p className="text-xs text-slate-500">Google gives the country only, never the city, for website searches.</p>
+              <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-slate-600">
+                {search.countries.map((c) => <li key={c.name}>{countryName(c.name)}: <b className="text-[#102A43]">{num(c.clicks)}</b> <span className="text-xs text-slate-400">({num(c.shown)} appeared)</span></li>)}
+              </ul>
+            </div>
+          )}
+          {search.devices.length > 0 && (
+            <div className="border-t border-[#102A43]/[0.06] px-5 py-4">
+              <p className="text-[13px] font-semibold text-[#102A43]">Clicks by device</p>
+              <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                {search.devices.map((d, i) => <span key={d.name} style={{ width: `${(d.clicks / deviceClicks) * 100}%` }} className={["bg-accent", "bg-amber-400", "bg-emerald-500"][i % 3]} />)}
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-slate-600">
+                {search.devices.map((d, i) => (
+                  <li key={d.name} className="flex items-center gap-1.5">
+                    <i className={`inline-block size-2 rounded-full ${["bg-accent", "bg-amber-400", "bg-emerald-500"][i % 3]}`} />
+                    {deviceWord[d.name] ?? d.name}: <b className="text-[#102A43]">{num(d.clicks)}</b> ({Math.round((d.clicks / deviceClicks) * 100)}%)
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs leading-relaxed text-slate-500">
+            <b>Appeared</b>: how many times the website showed in Google’s results for that search, even if nobody clicked. <b>Position</b>: where it showed on average, 1 is the top result and 10 the bottom of the first page.
+            The two lists are separate: a search and the page next to it are not a pair. The average position at the top covers every search, so searches for client names (where the site is further down) pull it lower.
           </p>
         </>
       )}
@@ -359,7 +471,7 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
             {search.sites.map((s) => <option key={s} value={s}>{siteName(s)}</option>)}
           </select>
         )}
-        <span className="min-w-0 flex-1">Counted by Google on the website, about two days behind. A lower “place” is better: 1 is the top result.</span>
+        <span className="min-w-0 flex-1">Google Search Console numbers for the website, about two days behind.</span>
         <button type="button" disabled={busy} className="font-semibold text-rose-700 hover:underline disabled:opacity-60"
           onClick={() => { if (window.confirm("Remove the Google Search Console connection for this client? The listing connection stays.")) void send("DELETE"); }}>
           Remove connection
@@ -388,11 +500,11 @@ function More({ b, extras, error }: { b: ReviewBusiness; extras: PerformanceExtr
               <thead>
                 <tr>
                   <th className={WRAP_TH}>Month</th>
-                  <th className={WRAP_TH}>Views</th>
-                  <th className={WRAP_TH}>Leads</th>
-                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Calls</th>
-                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Directions</th>
-                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Website</th>
+                  <th className={WRAP_TH}>Views on Google</th>
+                  <th className={WRAP_TH}>Leads (all taps)</th>
+                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Call taps</th>
+                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Direction taps</th>
+                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Website taps</th>
                   <th className={WRAP_TH}>Score</th>
                 </tr>
               </thead>
@@ -423,7 +535,7 @@ function More({ b, extras, error }: { b: ReviewBusiness; extras: PerformanceExtr
                 })}
               </tbody>
             </table>
-            <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">The last six full months, newest first. The arrow and the score compare each month with the month before it.</p>
+            <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">The client’s Google listing (the business box on Google Maps and Search), the last six full months, newest first. Views: people who saw the listing. Leads: people who tapped Call, Directions, Website or Message on it. The arrow and score compare each month with the month before.</p>
           </>
         )}
       </Panel>
@@ -491,22 +603,46 @@ function More({ b, extras, error }: { b: ReviewBusiness; extras: PerformanceExtr
         </Panel>
       </div>
 
-      <Panel title={`Searched words that moved, ${monthName(`${extras.movesMonth}-01`, true)} against the month before`} count={moves.length || undefined}>
+      <Panel title={`Searched words, ${monthName(`${extras.movesMonth}-01`, true)} against ${monthName(addMonthsToFirst(`${extras.movesMonth}-01`, -1), true)}`} count={moves.length || undefined}>
         {extras.movesProblem ? <div className="px-5 pb-5"><Problem message={extras.movesProblem} /></div> : moves.length === 0 ? (
-          <Empty icon={Search} title="Nothing moved" sub="No searched word changed enough between the last two full months." />
+          <Empty icon={Search} title="No searched words yet" sub="Google lists the words once enough people have found the listing by searching." />
         ) : (
-          <ul className="grid grid-cols-1 gap-x-10 px-5 py-3 md:grid-cols-2">
-            {moves.map((w) => {
-              const up = w.now >= w.was;
-              return (
-                <li key={w.keyword} className="flex min-w-0 items-center gap-3 border-b border-[#102A43]/[0.05] py-2.5">
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-900" title={w.keyword}>{w.keyword}</span>
-                  <span className="shrink-0 text-xs text-slate-500">{num(w.was)} → <b className="text-[#102A43]">{num(w.now)}</b></span>
-                  <span className={`inline-flex w-14 shrink-0 items-center justify-end text-xs font-semibold ${up ? "text-emerald-700" : "text-rose-700"}`}>{up ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{num(Math.abs(w.now - w.was))}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <p className="px-5 pt-3 text-xs text-slate-500">What people typed on Google before they saw the listing, in the last two full months. “Under 15” means Google saw it but does not give an exact number below 15; “–” means it was not searched that month.</p>
+            <ShowAll items={moves} first={15}>
+              {(shown) => (
+                <table className={`${TABLE} table-fixed`}>
+                  <thead>
+                    <tr>
+                      <th className={`${WRAP_TH} w-[46%]`}>Searched words</th>
+                      <th className={WRAP_TH}>{monthName(`${extras.movesMonth}-01`)}</th>
+                      <th className={WRAP_TH}>{monthName(addMonthsToFirst(`${extras.movesMonth}-01`, -1))}</th>
+                      <th className={WRAP_TH}>Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((w) => {
+                      const cell = (count: number, under: boolean) => (!count ? "–" : under ? `under ${count}` : num(count));
+                      const exact = !w.nowUnder && !w.wasUnder && w.now > 0 && w.was > 0;
+                      const said = !w.was && w.now ? { text: "New", tone: "text-emerald-700" }
+                        : !w.now && w.was ? { text: "Not searched", tone: "text-rose-700" }
+                        : exact && w.now !== w.was ? { text: `${w.now > w.was ? "+" : "−"}${num(Math.abs(w.now - w.was))}`, tone: w.now > w.was ? "text-emerald-700" : "text-rose-700" }
+                        : w.nowUnder !== w.wasUnder ? { text: w.nowUnder ? "Fewer" : "More", tone: w.nowUnder ? "text-rose-700" : "text-emerald-700" }
+                        : { text: "Same", tone: "text-slate-500" };
+                      return (
+                        <tr key={w.keyword} className={TR}>
+                          <td className={`${TD} truncate font-medium text-slate-900`} title={w.keyword}>{w.keyword}</td>
+                          <td className={`${TD} font-semibold text-[#102A43]`}>{cell(w.now, w.nowUnder)}</td>
+                          <td className={TD}>{cell(w.was, w.wasUnder)}</td>
+                          <td className={`${TD} font-semibold ${said.tone}`}>{said.text}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </ShowAll>
+          </>
         )}
       </Panel>
     </>
@@ -578,7 +714,11 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
             My own dates
           </button>
         </div>
-        <button type="button" onClick={load} disabled={loading} aria-label="Reload" title="Reload" className={`${CHIP_OFF} ml-auto inline-flex items-center gap-1.5 disabled:opacity-60`}>
+        <Link href={`${connection}/performance/report?from=${from}&to=${to}${cfrom ? `&cfrom=${cfrom}&cto=${cto}` : ""}`}
+          className={`${CHIP_ON} ml-auto inline-flex items-center gap-1.5`}>
+          <FileText size={14} /> Client report
+        </Link>
+        <button type="button" onClick={load} disabled={loading} aria-label="Reload" title="Reload" className={`${CHIP_OFF} inline-flex items-center gap-1.5 disabled:opacity-60`}>
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> <span className="hidden sm:inline">{loading ? "Reading…" : "Reload"}</span>
         </button>
       </div>
@@ -651,7 +791,7 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
           </h3>
           <p className="text-xs text-slate-500">
             {compared ? `${dayCount(days.length)} against ${dayCount(before.length)}. ` : "Nothing to compare with: the time just before is further back than Google keeps. "}
-            Google’s own numbers, about three days behind.
+            From the client’s Google listing (the business box people see on Google Maps and Search), about three days behind.
           </p>
         </div>
 
@@ -787,8 +927,10 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
             <Empty icon={Search} title="No searched words yet" sub="Google lists the words once enough people have found the listing by searching." />
           ) : (
             <>
+              <ShowAll items={report.words} first={20}>
+              {(shownWords) => (
               <ol className="grid grid-cols-1 gap-x-10 px-5 py-3 md:grid-cols-2">
-                {report.words.map((w, i) => (
+                {shownWords.map((w, i) => (
                   <li key={w.keyword} className="flex min-w-0 items-center gap-3 border-b border-[#102A43]/[0.05] py-2.5">
                     <span className="w-5 shrink-0 text-right text-xs font-semibold text-slate-400">{i + 1}</span>
                     <span className="min-w-0 flex-1">
@@ -799,14 +941,16 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
                   </li>
                 ))}
               </ol>
-              <p className="px-5 pb-4 text-xs text-slate-500">The number is how many people saw this listing after typing those words. Google gives it by whole month only, and hides exact counts under 15.</p>
+              )}
+              </ShowAll>
+              <p className="px-5 pb-4 text-xs text-slate-500">The number is how many people saw the listing after typing those words. Google gives it by whole month only. Below 15 Google never gives the exact number, only “under 15”: this cannot be fixed on our side.</p>
             </>
           )}
         </Panel>
 
         <More b={b} extras={extras} error={extrasError} />
 
-        <WebsiteSearch b={b} from={report.from} to={report.to} cfrom={report.beforeFrom} cto={report.beforeTo} />
+        <WebsiteSearch b={b} from={report.from} to={report.to} cfrom={report.beforeFrom} cto={report.beforeTo} words={report.words} wordsWhen={wordsWhen} />
 
         <details className={`${CARD} group`}>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-[15px] font-semibold tracking-tight text-[#102A43] [&::-webkit-details-marker]:hidden">

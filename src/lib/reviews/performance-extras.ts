@@ -123,13 +123,22 @@ export async function performanceExtras(business: ReviewBusiness, range: { from:
   const movesMonth = addMonthsToFirst(today, -1).slice(0, 7);
   const moves = async (): Promise<WordMove[]> => {
     const earlier = addMonthsToFirst(today, -2).slice(0, 7);
+    // Every word of both months, side by side. Google gives an exact count only from 15 up; below that it says "under 15".
     const [now, was] = await Promise.all([movesMonth, earlier].map(async (month) =>
-      new Map((await listSearchKeywords(token, profile.locationId, month, month, signal)).map((w) => [w.searchKeyword, Number(w.insightsValue?.value) || 0])),
+      new Map((await listSearchKeywords(token, profile.locationId, month, month, signal)).map((w) => {
+        const exact = Number(w.insightsValue?.value) || 0;
+        return [w.searchKeyword, { count: exact || Number(w.insightsValue?.threshold) || 0, under: !exact }] as const;
+      })),
     ));
+    const size = (c?: { count: number; under: boolean }) => (!c ? 0 : c.under ? 1 : c.count);
     return [...new Set([...now.keys(), ...was.keys()])]
-      .map((keyword) => ({ keyword, now: now.get(keyword) ?? 0, was: was.get(keyword) ?? 0 }))
-      .filter((w) => w.now !== w.was && (w.now > 0 || w.was > 0))
-      .sort((a, b) => Math.abs(b.now - b.was) - Math.abs(a.now - a.was)).slice(0, 8);
+      .map((keyword) => {
+        const [n, w] = [now.get(keyword), was.get(keyword)];
+        return { keyword, now: n?.under ? n.count : n?.count ?? 0, was: w?.under ? w.count : w?.count ?? 0, nowUnder: Boolean(n?.under), wasUnder: Boolean(w?.under), order: size(n) * 1000 + size(w) };
+      })
+      .sort((a, b) => b.order - a.order)
+      .slice(0, 300)
+      .map(({ order: _order, ...move }) => move);
   };
 
   const [m, r, l, w] = await Promise.allSettled([months(), reviews(), listing(), moves()]);

@@ -115,7 +115,7 @@ export async function searchBreakdown(business: ReviewBusiness, range: { from: s
     const data = await googleRequest<{ rows?: ApiRow[] }>(token, `${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, signal, {
       method: "POST",
       body: JSON.stringify({
-        startDate: range.from, endDate: range.to, dimensions: [by === "query" ? "page" : "query"], rowLimit: 10,
+        startDate: range.from, endDate: range.to, dimensions: [by === "query" ? "page" : "query"], rowLimit: 50,
         dimensionFilterGroups: [{ filters: [{ dimension: by, operator: "equals", expression: value }] }],
       }),
     });
@@ -127,7 +127,7 @@ export async function searchBreakdown(business: ReviewBusiness, range: { from: s
 
 /** Clicks and times shown in Google Search for the client's website between two days, with the dates compared with, and the top searches and pages. */
 export async function searchReport(business: ReviewBusiness, range: { from: string; to: string; cfrom: string; cto: string }): Promise<SearchReport> {
-  const empty: SearchReport = { configured: clientGoogleConfigured(), connected: false, sites: [], site: "", now: null, before: null, queries: [], pages: [], problem: "" };
+  const empty: SearchReport = { configured: clientGoogleConfigured(), connected: false, sites: [], site: "", now: null, before: null, queries: [], pages: [], devices: [], countries: [], problem: "" };
   const connection = empty.configured ? await connectionFor(business) : null;
   if (!connection) return empty;
   const report: SearchReport = { ...empty, connected: true };
@@ -137,16 +137,21 @@ export async function searchReport(business: ReviewBusiness, range: { from: stri
     Object.assign(report, await sitesFor(business, connection, token, signal));
     if (!report.site) return report;
 
-    const ask = (from: string, to: string, dimension?: "query" | "page") =>
+    // Searches come 500 deep, so the ones that show a lot but get few clicks (the ones to work on) are in too.
+    const ask = (from: string, to: string, dimension?: "query" | "page" | "device" | "country") =>
       googleRequest<{ rows?: ApiRow[] }>(token, `${API}/sites/${encodeURIComponent(report.site)}/searchAnalytics/query`, signal, {
-        method: "POST", body: JSON.stringify({ startDate: from, endDate: to, ...(dimension ? { dimensions: [dimension], rowLimit: 10 } : {}) }),
+        method: "POST", body: JSON.stringify({ startDate: from, endDate: to, ...(dimension ? { dimensions: [dimension], rowLimit: dimension === "query" ? 500 : dimension === "country" ? 10 : 100 } : {}) }),
       }).then((data) => data.rows ?? []);
     const totals = (rows: ApiRow[]): SearchTotals => ({ clicks: rows[0]?.clicks ?? 0, shown: rows[0]?.impressions ?? 0, position: rows[0]?.position ?? 0 });
     const named = (rows: ApiRow[]): SearchRow[] => rows.map((r) => ({ name: r.keys?.[0] ?? "", clicks: r.clicks ?? 0, shown: r.impressions ?? 0, position: r.position ?? 0 }));
-    const [now, before, queries, pages] = await Promise.all([
+    const [now, before, queries, pages, devices, countries] = await Promise.all([
       ask(range.from, range.to), range.cfrom ? ask(range.cfrom, range.cto) : null, ask(range.from, range.to, "query"), ask(range.from, range.to, "page"),
+      ask(range.from, range.to, "device"), ask(range.from, range.to, "country"),
     ]);
-    return { ...report, now: totals(now), before: before ? totals(before) : null, queries: named(queries), pages: named(pages) };
+    return {
+      ...report, now: totals(now), before: before ? totals(before) : null,
+      queries: named(queries), pages: named(pages), devices: named(devices), countries: named(countries),
+    };
   } catch (e) {
     return { ...report, problem: problem(e) };
   }
