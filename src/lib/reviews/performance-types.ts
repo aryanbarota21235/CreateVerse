@@ -47,6 +47,36 @@ export const viewsOf = (d: DayNumbers) => d.search + d.maps;
 /** Calls, direction requests, website clicks, messages and bookings: people who did something, not only looked. */
 export const leadsOf = (d: DayNumbers) => d.calls + d.directions + d.website + d.messages + d.bookings;
 
+export const sum = (days: DayNumbers[], value: (d: DayNumbers) => number) => days.reduce((total, d) => total + value(d), 0);
+
+export const bandOf = (total: number) =>
+  total >= 80 ? { word: "Strong", colour: "#059669" } : total >= 60 ? { word: "Good", colour: "#0284c7" } : total >= 40 ? { word: "Average", colour: "#d97706" } : { word: "Needs work", colour: "#e11d48" };
+
+/**
+ * Our own score out of 100 for the chosen dates, so one number says how the listing is doing. Not Google's.
+ * 40 points: how many of the people who saw the listing did something (10 in 100 or more gets all 40).
+ * 30 points each: views and leads per day against the dates compared with (the same gets 15, half again
+ * as many or more gets 30, half as many or fewer gets 0). Per day, so dates of different lengths compare fairly.
+ */
+export function scoreOf(days: DayNumbers[], before: DayNumbers[]) {
+  const [views, leads] = [sum(days, viewsOf), sum(days, leadsOf)];
+  const perDay = (total: number, n: number) => (n ? total / n : 0);
+  const growth = (now: number, was: number) => (was ? (now - was) / was : now ? 0.5 : 0);
+  const forGrowth = (g: number) => Math.min(30, Math.max(0, (g + 0.5) * 30));
+  const rate = views ? leads / views : 0;
+  const viewsGrowth = growth(perDay(views, days.length), perDay(sum(before, viewsOf), before.length));
+  const leadsGrowth = growth(perDay(leads, days.length), perDay(sum(before, leadsOf), before.length));
+  const said = (g: number) => (Math.abs(g) < 0.005 ? "same per day" : `${Math.round(Math.abs(g) * 100)}% ${g > 0 ? "more" : "fewer"} per day`);
+  const parts = [
+    { label: "People who acted", got: Math.min(40, (rate / 0.1) * 40), max: 40, note: `${(rate * 100).toFixed(1)} in 100 viewers` },
+    { label: "Views growth", got: forGrowth(viewsGrowth), max: 30, note: said(viewsGrowth) },
+    { label: "Leads growth", got: forGrowth(leadsGrowth), max: 30, note: said(leadsGrowth) },
+  ];
+  const total = Math.round(parts.reduce((t, part) => t + part.got, 0));
+  const band = bandOf(total);
+  return { total, parts, band };
+}
+
 // ---------- dates ("YYYY-MM-DD"), shared by the page and the server ----------
 
 export function addDays(day: string, n: number) {
@@ -94,4 +124,33 @@ export function rangeName(from: string, to: string) {
   if (months === 1) return monthName(from, true);
   if (months > 1) return `${from.slice(0, 4) === to.slice(0, 4) ? monthName(from, true).replace(/ \d{4}$/, "") : monthName(from, true)} to ${monthName(to, true)}`;
   return from === to ? dayName(from, true) : `${dayName(from, from.slice(0, 4) !== to.slice(0, 4))} to ${dayName(to, true)}`;
+}
+
+// ---------- the rest of the page: month by month, reviews, the listing itself, words that moved ----------
+
+export interface MonthRow { month: string; views: number; leads: number; calls: number; directions: number; website: number; score: number | null }
+
+export interface ReviewsSummary {
+  total: number;
+  average: number;
+  /** How many reviews have each number of stars, index 0 for one star. Counted from the newest reviews read (`read`). */
+  stars: number[];
+  read: number;
+  replied: number;
+  /** New reviews between the dates, and in the dates compared with. */
+  fresh: number;
+  freshBefore: number;
+  waiting: { name: string; stars: number; day: string }[];
+}
+
+export interface ListingCheck { label: string; done: boolean; tip: string }
+export interface ListingHealth { checks: ListingCheck[]; photos: number | null; newestPhoto: string; newestPost: string; postsInDates: number | null }
+export interface WordMove { keyword: string; now: number; was: number }
+
+/** Each part comes with its own problem line, so one part failing never hides the others. */
+export interface PerformanceExtras {
+  months: MonthRow[]; monthsProblem: string;
+  reviews: ReviewsSummary | null; reviewsProblem: string;
+  listing: ListingHealth | null; listingProblem: string;
+  moves: WordMove[]; movesMonth: string; movesProblem: string;
 }

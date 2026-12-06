@@ -132,8 +132,8 @@ function reviewsUrl({ accountId, locationId }: ProfileId) {
 }
 
 export function listGoogleReviews(accessToken: string, profile: ProfileId, signal: AbortSignal, pageToken = "", pageSize = 50) {
-  const params = new URLSearchParams({ pageSize: String(pageSize), fields: `nextPageToken,reviews(${REVIEW_FIELDS})`, ...(pageToken ? { pageToken } : {}) });
-  return googleRequest<{ reviews?: GoogleReview[]; nextPageToken?: string }>(accessToken, `${reviewsUrl(profile)}?${params}`, signal);
+  const params = new URLSearchParams({ pageSize: String(pageSize), fields: `nextPageToken,averageRating,totalReviewCount,reviews(${REVIEW_FIELDS})`, ...(pageToken ? { pageToken } : {}) });
+  return googleRequest<{ reviews?: GoogleReview[]; nextPageToken?: string; averageRating?: number; totalReviewCount?: number }>(accessToken, `${reviewsUrl(profile)}?${params}`, signal);
 }
 
 export function getGoogleReview(accessToken: string, profile: ProfileId, reviewId: string, signal: AbortSignal, includeComment = false) {
@@ -211,4 +211,43 @@ export async function listSearchKeywords(accessToken: string, locationId: string
     pageToken = rows.length < 300 ? page.nextPageToken ?? "" : "";
   } while (pageToken);
   return rows;
+}
+
+// ---------- the listing itself: what is filled in, its photos and its posts ----------
+
+export interface ListingDetails {
+  title?: string;
+  phoneNumbers?: { primaryPhone?: string };
+  categories?: { primaryCategory?: { displayName?: string }; additionalCategories?: { displayName?: string }[] };
+  websiteUri?: string;
+  regularHours?: { periods?: unknown[] };
+  profile?: { description?: string };
+  storefrontAddress?: { addressLines?: string[] };
+  serviceArea?: unknown;
+}
+
+/** What the owner has filled in on the listing. */
+export function getListingDetails(accessToken: string, locationId: string, signal: AbortSignal) {
+  if (!validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  const params = new URLSearchParams({ readMask: "title,phoneNumbers,categories,websiteUri,regularHours,profile,storefrontAddress,serviceArea" });
+  return googleRequest<ListingDetails>(accessToken, `${LOCATION_API}/locations/${locationId}?${params}`, signal);
+}
+
+/** How many photos and videos the listing has, and when the newest was added. */
+export async function getListingMedia(accessToken: string, { accountId, locationId }: ProfileId, signal: AbortSignal) {
+  if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  const data = await googleRequest<{ mediaItems?: { createTime?: string }[]; totalMediaItemCount?: number }>(
+    accessToken, `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/media?pageSize=100`, signal,
+  );
+  const newest = (data.mediaItems ?? []).map((item) => item.createTime ?? "").sort().pop() ?? "";
+  return { count: data.totalMediaItemCount ?? data.mediaItems?.length ?? 0, newest };
+}
+
+/** When each of the listing's latest posts went up (ours or anyone's), newest first. */
+export async function listPostTimes(accessToken: string, { accountId, locationId }: ProfileId, signal: AbortSignal) {
+  if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  const data = await googleRequest<{ localPosts?: { createTime?: string }[] }>(
+    accessToken, `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/localPosts?pageSize=100`, signal,
+  );
+  return (data.localPosts ?? []).map((post) => post.createTime ?? "").filter(Boolean).sort().reverse();
 }

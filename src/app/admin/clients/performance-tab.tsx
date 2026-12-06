@@ -2,18 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Eye, Gauge, Globe, MapPin, MessageCircle, Minus, Phone, RefreshCw, Search, Users } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check, Eye, Gauge, Globe, MapPin, MessageCircle, Minus, Phone, RefreshCw, Search, Star, Users, X } from "lucide-react";
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import {
-  addDays, addMonthsToFirst, dayName, daysBetween, earliestDay, latestDay, leadsOf, monthName, rangeName, viewsOf, wholeMonths,
-  type DayNumbers, type PerformanceReport,
+  addDays, addMonthsToFirst, bandOf, dayName, daysBetween, earliestDay, latestDay, leadsOf, monthName, rangeName, scoreOf, sum, viewsOf, wholeMonths,
+  type DayNumbers, type PerformanceExtras, type PerformanceReport,
 } from "@/lib/reviews/performance-types";
 import { hasReviewReplies, todayIST, type ReviewBusiness } from "@/lib/reviews/types";
 import { Empty, Panel, Problem, TABLE, TD, TH, TR } from "../ui";
 import { OUTLINE, clientPath } from "./parts";
 
 const num = (n: number) => n.toLocaleString("en-IN");
-const sum = (days: DayNumbers[], value: (d: DayNumbers) => number) => days.reduce((total, d) => total + value(d), 0);
 
 /** The numbers the page shows, each with where Google gets it from, in plain words. */
 const METRICS: { id: string; label: string; icon: typeof Eye; value: (d: DayNumbers) => number; means: string }[] = [
@@ -43,31 +42,6 @@ const WAY = {
   down: { icon: ArrowDownRight, pill: "bg-rose-50 text-rose-700", text: "text-rose-700" },
   flat: { icon: Minus, pill: "bg-slate-100 text-slate-600", text: "text-slate-500" },
 } as const;
-
-/**
- * Our own score out of 100 for the chosen dates, so one number says how the listing is doing. Not Google's.
- * 40 points: how many of the people who saw the listing did something (10 in 100 or more gets all 40).
- * 30 points each: views and leads per day against the dates compared with (the same gets 15, half again
- * as many or more gets 30, half as many or fewer gets 0). Per day, so dates of different lengths compare fairly.
- */
-function scoreOf(days: DayNumbers[], before: DayNumbers[]) {
-  const [views, leads] = [sum(days, viewsOf), sum(days, leadsOf)];
-  const perDay = (total: number, n: number) => (n ? total / n : 0);
-  const growth = (now: number, was: number) => (was ? (now - was) / was : now ? 0.5 : 0);
-  const forGrowth = (g: number) => Math.min(30, Math.max(0, (g + 0.5) * 30));
-  const rate = views ? leads / views : 0;
-  const viewsGrowth = growth(perDay(views, days.length), perDay(sum(before, viewsOf), before.length));
-  const leadsGrowth = growth(perDay(leads, days.length), perDay(sum(before, leadsOf), before.length));
-  const said = (g: number) => (Math.abs(g) < 0.005 ? "same per day" : `${Math.round(Math.abs(g) * 100)}% ${g > 0 ? "more" : "fewer"} per day`);
-  const parts = [
-    { label: "People who acted", got: Math.min(40, (rate / 0.1) * 40), max: 40, note: `${(rate * 100).toFixed(1)} in 100 viewers` },
-    { label: "Views growth", got: forGrowth(viewsGrowth), max: 30, note: said(viewsGrowth) },
-    { label: "Leads growth", got: forGrowth(leadsGrowth), max: 30, note: said(leadsGrowth) },
-  ];
-  const total = Math.round(parts.reduce((t, part) => t + part.got, 0));
-  const band = total >= 80 ? { word: "Strong", colour: "#059669" } : total >= 60 ? { word: "Good", colour: "#0284c7" } : total >= 40 ? { word: "Average", colour: "#d97706" } : { word: "Needs work", colour: "#e11d48" };
-  return { total, parts, band };
-}
 
 type Point = { label: string; full: string; value: number };
 
@@ -200,34 +174,188 @@ function presets(): (Range & { label: string })[] {
   ];
 }
 
-// One quiet look for every control in the top bar, so it reads as one line and not a form.
-const PICK = "h-9 rounded-lg border-0 bg-[#102A43]/[0.05] px-3 text-[13px] font-semibold text-[#102A43] outline-none transition hover:bg-[#102A43]/[0.08] focus:ring-2 focus:ring-[#102A43]/20 [@media(pointer:coarse)]:text-[16px]";
-const WRAP_TH = `${TH} !whitespace-normal align-bottom`;
 const TAG = "text-[11px] font-bold uppercase tracking-wider text-slate-400";
-const GO = `${PRIMARY} h-9 rounded-lg px-3.5 text-[13px] shadow-none`;
+const WRAP_TH = `${TH} !whitespace-normal align-bottom`;
+const CHIP = "h-8 rounded-full px-3 text-[13px] font-semibold transition";
+const CHIP_ON = `${CHIP} bg-[#102A43] text-white`;
+const CHIP_OFF = `${CHIP} bg-[#102A43]/[0.05] text-[#102A43]/80 hover:bg-[#102A43]/[0.09]`;
+const DATE = "h-9 rounded-lg border-0 bg-[#102A43]/[0.05] px-2.5 text-[13px] font-semibold text-[#102A43] outline-none focus:ring-2 focus:ring-[#102A43]/20 [@media(pointer:coarse)]:text-[16px]";
+
+type Own = Range & { cfrom: string; cto: string };
+
+/** The slower parts of the page: each month on its own, the reviews, what the listing is missing, and the searched words that moved. */
+function More({ b, extras, error }: { b: ReviewBusiness; extras: PerformanceExtras | null; error: string }) {
+  if (error) return <section className={`${CARD} px-5 pb-5`}><Problem message={error} /></section>;
+  if (!extras) return <section className={`${CARD} px-6 py-8 text-center text-sm text-slate-500`}>Reading the months, reviews and listing check from Google…</section>;
+  const { months, reviews, listing, moves } = extras;
+  const best = Math.max(1, ...months.map((m) => m.views));
+  const done = listing ? listing.checks.filter((c) => c.done).length : 0;
+  const mostStars = reviews ? Math.max(1, ...reviews.stars) : 1;
+  const waiting = reviews ? reviews.read - reviews.replied : 0;
+  return (
+    <>
+      <Panel title="Month by month" count={months.length || undefined}>
+        {extras.monthsProblem ? <div className="px-5 pb-5"><Problem message={extras.monthsProblem} /></div> : (
+          <>
+            <table className={`${TABLE} table-fixed`}>
+              <thead>
+                <tr>
+                  <th className={WRAP_TH}>Month</th>
+                  <th className={WRAP_TH}>Views</th>
+                  <th className={WRAP_TH}>Leads</th>
+                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Calls</th>
+                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Directions</th>
+                  <th className={`${WRAP_TH} hidden sm:table-cell`}>Website</th>
+                  <th className={WRAP_TH}>Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {months.map((m, i) => {
+                  const older = months[i + 1];
+                  const moved = older ? change(m.views, older.views) : null;
+                  const Icon = moved ? WAY[moved.way].icon : Minus;
+                  return (
+                    <tr key={m.month} className={TR}>
+                      <td className={`${TD} !whitespace-normal font-semibold text-[#102A43]`}>{monthName(`${m.month}-01`, true)}</td>
+                      <td className={`${TD} !whitespace-normal`}>
+                        <span className="font-semibold text-[#102A43]">{num(m.views)}</span>
+                        {moved && <span className={`ml-1.5 inline-flex items-center text-xs font-semibold ${WAY[moved.way].text}`}><Icon size={12} />{moved.way === "flat" ? "" : moved.text}</span>}
+                        <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-100" aria-hidden><span className="block h-full rounded-full bg-accent" style={{ width: `${(m.views / best) * 100}%` }} /></span>
+                      </td>
+                      <td className={`${TD} !whitespace-normal font-semibold text-[#102A43]`}>{num(m.leads)}</td>
+                      <td className={`${TD} hidden sm:table-cell`}>{num(m.calls)}</td>
+                      <td className={`${TD} hidden sm:table-cell`}>{num(m.directions)}</td>
+                      <td className={`${TD} hidden sm:table-cell`}>{num(m.website)}</td>
+                      <td className={`${TD} !whitespace-normal`}>
+                        {m.score === null ? <span className="text-slate-400">–</span> : (
+                          <><b style={{ color: bandOf(m.score).colour }}>{m.score}</b> <span className="text-xs text-slate-500">{bandOf(m.score).word}</span></>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">The last six full months, newest first. The arrow and the score compare each month with the month before it.</p>
+          </>
+        )}
+      </Panel>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel title="Google reviews" actions={hasReviewReplies(b) ? <Link href={clientPath(b.id, "replies")} className="text-xs font-semibold text-accent hover:underline">Open auto-replies</Link> : undefined}>
+          {extras.reviewsProblem || !reviews ? <div className="px-5 pb-5"><Problem message={extras.reviewsProblem || "The reviews could not be read."} /></div> : (
+            <div className="space-y-5 px-5 py-5">
+              <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+                <div>
+                  <p className={TAG}>Rating</p>
+                  <p className="mt-1 flex items-center gap-1.5 text-[32px] font-semibold leading-none tracking-tight text-[#102A43]">{reviews.average ? reviews.average.toFixed(1) : "–"}<Star size={20} className="fill-amber-400 text-amber-400" /></p>
+                </div>
+                <div><p className={TAG}>Reviews</p><p className="mt-1 text-xl font-semibold text-[#102A43]">{num(reviews.total)}</p></div>
+                <div><p className={TAG}>New in these dates</p><p className="mt-1 text-xl font-semibold text-[#102A43]">{num(reviews.fresh)} <span className="text-xs font-normal text-slate-500">was {num(reviews.freshBefore)}</span></p></div>
+                <div><p className={TAG}>Replied to</p><p className="mt-1 text-xl font-semibold text-[#102A43]">{reviews.read ? Math.round((reviews.replied / reviews.read) * 100) : 0}% <span className="text-xs font-normal text-slate-500">{num(reviews.replied)} of {num(reviews.read)}</span></p></div>
+              </div>
+              <ul className="space-y-1.5">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <li key={n} className="flex items-center gap-3 text-[13px]">
+                    <span className="w-12 shrink-0 text-slate-600">{n} star</span>
+                    <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden><span className="block h-full rounded-full bg-amber-400" style={{ width: `${(reviews.stars[n - 1] / mostStars) * 100}%` }} /></span>
+                    <span className="w-8 shrink-0 text-right font-semibold text-[#102A43]">{num(reviews.stars[n - 1])}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="border-t border-[#102A43]/[0.06] pt-4">
+                <p className="text-[13px] font-semibold text-[#102A43]">{waiting ? `${num(waiting)} waiting for a reply` : "Every review has a reply"}</p>
+                {reviews.waiting.length > 0 && (
+                  <ul className="mt-2 space-y-1.5">
+                    {reviews.waiting.map((w, i) => (
+                      <li key={i} className="flex min-w-0 items-center gap-2 text-[13px] text-slate-600">
+                        <span className="min-w-0 flex-1 truncate">{w.name}</span>
+                        <span className="shrink-0 font-semibold text-amber-600">{w.stars}★</span>
+                        <span className="shrink-0 text-xs text-slate-500">{dayName(w.day, true)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Listing check" actions={listing ? <span className="text-xs font-semibold text-slate-500">{done} of {listing.checks.length} done</span> : undefined}>
+          {extras.listingProblem || !listing ? <div className="px-5 pb-5"><Problem message={extras.listingProblem || "The listing could not be read."} /></div> : (
+            <>
+              <ul className="px-5 py-3">
+                {listing.checks.map((c) => (
+                  <li key={c.label} className="flex gap-3 border-b border-[#102A43]/[0.05] py-2.5 last:border-0">
+                    <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${c.done ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{c.done ? <Check size={13} /> : <X size={13} />}</span>
+                    <span className="min-w-0 text-[13px]">
+                      <span className="font-semibold text-[#102A43]">{c.label}</span>
+                      {!c.done && <span className="block text-slate-600">{c.tip}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-[13px] text-slate-600">
+                {listing.photos === null ? "Photos could not be counted." : <><b>{num(listing.photos)}</b> {listing.photos === 1 ? "photo" : "photos"}{listing.newestPhoto ? `, newest on ${dayName(listing.newestPhoto, true)}` : ""}.</>}{" "}
+                {listing.postsInDates === null ? "Posts could not be read." : <><b>{num(listing.postsInDates)}</b> {listing.postsInDates === 1 ? "post" : "posts"} in these dates{listing.newestPost ? `, last one on ${dayName(listing.newestPost, true)}` : ""}.</>}
+              </p>
+            </>
+          )}
+        </Panel>
+      </div>
+
+      <Panel title={`Searched words that moved, ${monthName(`${extras.movesMonth}-01`, true)} against the month before`} count={moves.length || undefined}>
+        {extras.movesProblem ? <div className="px-5 pb-5"><Problem message={extras.movesProblem} /></div> : moves.length === 0 ? (
+          <Empty icon={Search} title="Nothing moved" sub="No searched word changed enough between the last two full months." />
+        ) : (
+          <ul className="grid grid-cols-1 gap-x-10 px-5 py-3 md:grid-cols-2">
+            {moves.map((w) => {
+              const up = w.now >= w.was;
+              return (
+                <li key={w.keyword} className="flex min-w-0 items-center gap-3 border-b border-[#102A43]/[0.05] py-2.5">
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-900" title={w.keyword}>{w.keyword}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{num(w.was)} → <b className="text-[#102A43]">{num(w.now)}</b></span>
+                  <span className={`inline-flex w-14 shrink-0 items-center justify-end text-xs font-semibold ${up ? "text-emerald-700" : "text-rose-700"}`}>{up ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{num(Math.abs(w.now - w.was))}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+    </>
+  );
+}
 
 /** Google's own numbers for the client's listing between any two dates, against other dates, with our score and what people searched. */
 export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
-  const [range, setRange] = useState<Range>(() => { const p = presets()[2]; return { from: p.from, to: p.to }; });
-  const [draft, setDraft] = useState<Range>(range);
-  const [ownDates, setOwnDates] = useState(false);
-  // What to compare with: the time just before, the same dates a year ago, or dates typed in.
-  const [compareWith, setCompareWith] = useState<CompareWith>("before");
-  const [other, setOther] = useState<Range>({ from: "", to: "" });
-  const [otherDraft, setOtherDraft] = useState<Range>({ from: "", to: "" });
+  const choices = presets();
+  // One choice of dates at a time: a ready-made one, or "own" with the dates typed in the one form below.
+  const [pick, setPick] = useState<number | "own">(2);
+  const [own, setOwn] = useState<Own | null>(null);
+  const [draft, setDraft] = useState<Own>({ from: choices[2].from, to: choices[2].to, cfrom: "", cto: "" });
+  // Ready-made dates are compared with the time just before, or with the same dates a year ago.
+  const [lastYear, setLastYear] = useState(false);
   const [metric, setMetric] = useState("views");
   const [report, setReport] = useState<PerformanceReport | null>(null);
+  const [extras, setExtras] = useState<PerformanceExtras | null>(null);
+  const [extrasError, setExtrasError] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
+  const range: Range = pick === "own" && own ? { from: own.from, to: own.to } : choices[pick === "own" ? 2 : pick];
+  const yearAgo = { from: yearBefore(range.from), to: yearBefore(range.to) };
+  const yearAgoKept = yearAgo.from >= earliestDay();
+  const against: Range | null = pick === "own" ? (own?.cfrom && own.cto ? { from: own.cfrom, to: own.cto } : null) : lastYear && yearAgoKept ? yearAgo : null;
+  const [from, to, cfrom, cto] = [range.from, range.to, against?.from ?? "", against?.to ?? ""];
+
   // Only the newest request counts: an answer for dates chosen earlier must not replace the ones on screen.
   const asked = useRef(0);
-  const load = useCallback(async (r: Range, c: Range | null) => {
+  const load = useCallback(async () => {
     const mine = ++asked.current;
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/admin/businesses/${b.id}/performance?from=${r.from}&to=${r.to}${c ? `&cfrom=${c.from}&cto=${c.to}` : ""}`, { cache: "no-store" });
+      const res = await fetch(`/api/admin/businesses/${b.id}/performance?from=${from}&to=${to}${cfrom ? `&cfrom=${cfrom}&cto=${cto}` : ""}`, { cache: "no-store" });
       const data = (await res.json().catch(() => null)) as { report?: PerformanceReport; error?: string } | null;
       if (!res.ok || !data?.report) throw new Error(data?.error || "Google's numbers could not be read. Try again.");
       if (mine === asked.current) setReport(data.report);
@@ -236,66 +364,61 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
     } finally {
       if (mine === asked.current) setLoading(false);
     }
-  }, [b.id]);
+    // The slower parts come after, so the numbers above never wait for them.
+    try {
+      const res = await fetch(`/api/admin/businesses/${b.id}/performance/extras?from=${from}&to=${to}`, { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as { extras?: PerformanceExtras; error?: string } | null;
+      if (mine !== asked.current) return;
+      setExtras(data?.extras ?? null);
+      setExtrasError(data?.extras ? "" : data?.error || "The rest of the page could not be read. Press Reload.");
+    } catch {
+      if (mine === asked.current) setExtrasError("The rest of the page could not be read. Press Reload.");
+    }
+  }, [b.id, from, to, cfrom, cto]);
+  useEffect(() => { void load(); }, [load]);
 
-  const yearAgo = { from: yearBefore(range.from), to: yearBefore(range.to) };
-  const yearAgoKept = yearAgo.from >= earliestDay();
-  // A year ago can be further back than Google keeps (for the longest choices of dates): then the time just before is used.
-  const comparing: CompareWith = compareWith === "year" && !yearAgoKept ? "before" : compareWith;
-  const against = comparing === "year" ? yearAgo : comparing === "custom" && other.from && other.to ? other : null;
-  const [againstFrom, againstTo] = [against?.from ?? "", against?.to ?? ""];
-  useEffect(() => { void load(range, againstFrom ? { from: againstFrom, to: againstTo } : null); }, [load, range, againstFrom, againstTo]);
-
-  const choices = presets();
-  const picked = ownDates ? -1 : choices.findIndex((p) => p.from === range.from && p.to === range.to);
   const yesterday = addDays(todayIST(), -1);
   const connection = clientPath(b.id, hasReviewReplies(b) ? "replies" : "posts");
   const head = (
     <section className={`${CARD} px-4 py-3 sm:px-5`}>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <label className="flex items-center gap-2">
-          <span className={TAG}>Dates</span>
-          <select aria-label="Dates to show" className={PICK} value={picked < 0 ? "own" : String(picked)}
-            onChange={(e) => {
-              if (e.target.value === "own") { setOwnDates(true); setDraft(range); return; }
-              const p = choices[Number(e.target.value)];
-              setOwnDates(false); setDraft({ from: p.from, to: p.to }); setRange({ from: p.from, to: p.to });
-            }}>
-            {choices.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-            <option value="own">Dates I choose</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-2">
-          <span className={TAG}>Compare with</span>
-          <select aria-label="Dates to compare with" className={PICK} value={comparing}
-            onChange={(e) => { const id = e.target.value as CompareWith; setCompareWith(id); if (id === "custom" && !otherDraft.from) setOtherDraft(yearAgoKept ? yearAgo : { from: "", to: "" }); }}>
-            <option value="before">The time just before</option>
-            <option value="year" disabled={!yearAgoKept}>The same dates a year ago{yearAgoKept ? "" : " (too far back)"}</option>
-            <option value="custom">Dates I choose</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => load(range, against)} disabled={loading} className={`${PICK} ml-auto inline-flex items-center gap-2 disabled:opacity-60`}>
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> {loading ? "Reading Google…" : "Reload"}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Dates to show">
+          {choices.map((p, i) => (
+            <button key={p.label} type="button" aria-pressed={pick === i} onClick={() => setPick(i)} className={pick === i ? CHIP_ON : CHIP_OFF}>{p.label}</button>
+          ))}
+          <button type="button" aria-pressed={pick === "own"} className={pick === "own" ? CHIP_ON : CHIP_OFF}
+            onClick={() => { if (!own) setDraft({ ...range, cfrom: "", cto: "" }); setPick("own"); }}>
+            My own dates
+          </button>
+        </div>
+        <button type="button" onClick={load} disabled={loading} aria-label="Reload" title="Reload" className={`${CHIP_OFF} ml-auto inline-flex items-center gap-1.5 disabled:opacity-60`}>
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> <span className="hidden sm:inline">{loading ? "Reading…" : "Reload"}</span>
         </button>
       </div>
-      {picked < 0 && (
-        <form className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#102A43]/[0.06] pt-3" onSubmit={(e) => { e.preventDefault(); setRange(draft); }}>
-          <span className={`${TAG} w-24`}>Show from</span>
-          <input aria-label="From" id="perf-from" type="date" required min={earliestDay()} max={draft.to || yesterday} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className={PICK} />
-          <span className="text-[13px] text-slate-500">to</span>
-          <input aria-label="To" id="perf-to" type="date" required min={draft.from || earliestDay()} max={yesterday} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} className={PICK} />
-          <button type="submit" disabled={loading} className={GO}>Show</button>
+      {pick === "own" ? (
+        // The one form on this page: the dates to show, and (only if wanted) the dates to compare them with.
+        <form className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#102A43]/[0.06] pt-3 text-[13px] text-slate-600"
+          onSubmit={(e) => { e.preventDefault(); if (Boolean(draft.cfrom) !== Boolean(draft.cto)) return; setOwn(draft); }}>
+          <span className="font-semibold text-[#102A43]">Show</span>
+          <input aria-label="From" id="perf-from" type="date" required min={earliestDay()} max={draft.to || yesterday} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className={DATE} />
+          <span>to</span>
+          <input aria-label="To" id="perf-to" type="date" required min={draft.from || earliestDay()} max={yesterday} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} className={DATE} />
+          <span className="font-semibold text-amber-600 sm:ml-2">against</span>
+          <input aria-label="Compare from" id="perf-cfrom" type="date" required={Boolean(draft.cto)} min={earliestDay()} max={draft.cto || yesterday} value={draft.cfrom} onChange={(e) => setDraft({ ...draft, cfrom: e.target.value })} className={DATE} />
+          <span>to</span>
+          <input aria-label="Compare to" id="perf-cto" type="date" required={Boolean(draft.cfrom)} min={draft.cfrom || earliestDay()} max={yesterday} value={draft.cto} onChange={(e) => setDraft({ ...draft, cto: e.target.value })} className={DATE} />
+          <button type="submit" disabled={loading} className={`${PRIMARY} h-9 rounded-lg px-4 text-[13px] shadow-none`}>Show</button>
+          <span className="basis-full text-xs text-slate-500">Leave the two “against” dates empty to compare with the time just before.</span>
         </form>
-      )}
-      {comparing === "custom" && (
-        <form className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#102A43]/[0.06] pt-3" onSubmit={(e) => { e.preventDefault(); setOther(otherDraft); }}>
-          <span className={`${TAG} w-24`}>Compare from</span>
-          <input aria-label="Compare from" id="perf-cfrom" type="date" required min={earliestDay()} max={otherDraft.to || yesterday} value={otherDraft.from} onChange={(e) => setOtherDraft({ ...otherDraft, from: e.target.value })} className={PICK} />
-          <span className="text-[13px] text-slate-500">to</span>
-          <input aria-label="Compare to" id="perf-cto" type="date" required min={otherDraft.from || earliestDay()} max={yesterday} value={otherDraft.to} onChange={(e) => setOtherDraft({ ...otherDraft, to: e.target.value })} className={PICK} />
-          <button type="submit" disabled={loading} className={GO}>Compare</button>
-          {!other.from && <span className="text-xs text-slate-500">Until you press Compare, the time just before is used.</span>}
-        </form>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#102A43]/[0.06] pt-3">
+          <span className={TAG}>Compared with</span>
+          <button type="button" aria-pressed={!(lastYear && yearAgoKept)} onClick={() => setLastYear(false)} className={!(lastYear && yearAgoKept) ? CHIP_ON : CHIP_OFF}>The time just before</button>
+          <button type="button" aria-pressed={lastYear && yearAgoKept} disabled={!yearAgoKept} onClick={() => setLastYear(true)}
+            title={yearAgoKept ? undefined : "Google does not keep numbers that far back"} className={`${lastYear && yearAgoKept ? CHIP_ON : CHIP_OFF} disabled:opacity-40`}>
+            Same dates last year
+          </button>
+        </div>
       )}
     </section>
   );
@@ -370,7 +493,7 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
               </>
             ) : (
               <p className="mt-3 text-[13px] leading-relaxed text-slate-500">
-                {nothing ? "No score yet: Google has no numbers for these dates." : "The score needs other dates to compare with. Choose them in “Compare with” above."}
+                {nothing ? "No score yet: Google has no numbers for these dates." : "The score needs other dates to compare with. Choose them in the dates bar above."}
               </p>
             )}
           </section>
@@ -493,6 +616,8 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
             </>
           )}
         </Panel>
+
+        <More b={b} extras={extras} error={extrasError} />
 
         <details className={`${CARD} group`}>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-[15px] font-semibold tracking-tight text-[#102A43] [&::-webkit-details-marker]:hidden">

@@ -22,7 +22,7 @@ const FIELDS: Record<DailyMetric, (keyof Omit<DayNumbers, "date">)[]> = {
 const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
 
 /** What Google said, in words the admin can act on. */
-function problem(e: unknown) {
+export function problem(e: unknown) {
   if (e instanceof GoogleRequestError) {
     if (/SERVICE_DISABLED|has not been used|is disabled|not turned on/i.test(e.detail)) {
       return "Google's performance numbers are not turned on yet. In Google Cloud, open the project used for the Google connection → APIs & Services → Library, turn on “Business Profile Performance API”, wait a few minutes and reload.";
