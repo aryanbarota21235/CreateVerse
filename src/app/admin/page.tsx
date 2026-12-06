@@ -121,27 +121,24 @@ export default async function Today() {
 
       <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Panel title="Today’s run" actions={<span className="text-xs text-slate-500">Runs every day at about 10 a.m.</span>}>
-          <div className="overflow-x-auto">
-            <table className={TABLE}>
-              <thead><tr><th className={TH}>Service</th><th className={TH}>Checked</th><th className={TH}>Done</th><th className={TH}>Result</th></tr></thead>
-              <tbody>
-                <tr className={TR}>
-                  <td className={TD}><About what="replies" /></td>
-                  <td className={`${TD} whitespace-nowrap`}>{checkedToday} of {plural(replying.length, "client")}</td>
-                  <td className={`${TD} whitespace-nowrap`}>{plural(repliesToday.length, "reply", "replies")} posted</td>
-                  <td className={TD}><Pill tone={replyResult[0]}>{replyResult[1]}</Pill></td>
+          {/* Three columns, so the table fits its half of the page without sliding sideways: what was checked, with what got done under it. */}
+          <table className={TABLE}>
+            <thead><tr><th className={TH}>Service</th><th className={TH}>Checked and done</th><th className={TH}>Result</th></tr></thead>
+            <tbody>
+              <tr className={TR}>
+                <td className={TD}><About what="replies" /></td>
+                <td className={TD}>{checkedToday} of {plural(replying.length, "client")}<div className="text-xs text-slate-500">{plural(repliesToday.length, "reply", "replies")} posted</div></td>
+                <td className={TD}><Pill tone={replyResult[0]}>{replyResult[1]}</Pill></td>
+              </tr>
+              {([["posts", googleRun, "sent to Google"], ["social", socialRun, "sent"]] as const).map(([service, run, sent]) => (
+                <tr key={service} className={TR}>
+                  <td className={TD}><About what={service} /></td>
+                  <td className={TD}>{plural(run.due, "post")} due<div className="text-xs text-slate-500">{run.sentToday.length} {sent}</div></td>
+                  <td className={TD}><Pill tone={run.result[0]}>{run.result[1]}</Pill></td>
                 </tr>
-                {([["posts", googleRun, "sent to Google"], ["social", socialRun, "sent"]] as const).map(([service, run, sent]) => (
-                  <tr key={service} className={TR}>
-                    <td className={TD}><About what={service} /></td>
-                    <td className={`${TD} whitespace-nowrap`}>{plural(run.due, "post")} due</td>
-                    <td className={`${TD} whitespace-nowrap`}>{run.sentToday.length} {sent}</td>
-                    <td className={TD}><Pill tone={run.result[0]}>{run.result[1]}</Pill></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </Panel>
 
         <Panel title="Posts going out next" count={waiting.length}>

@@ -16,7 +16,7 @@ const FIELDS: Record<DailyMetric, (keyof Omit<DayNumbers, "date">)[]> = {
   BUSINESS_IMPRESSIONS_DESKTOP_MAPS: ["maps"], BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: ["search"],
   BUSINESS_IMPRESSIONS_MOBILE_MAPS: ["maps", "mobile"], BUSINESS_IMPRESSIONS_MOBILE_SEARCH: ["search", "mobile"],
   CALL_CLICKS: ["calls"], BUSINESS_DIRECTION_REQUESTS: ["directions"], WEBSITE_CLICKS: ["website"],
-  BUSINESS_CONVERSATIONS: ["messages"], BUSINESS_BOOKINGS: ["bookings"],
+  MESSAGING_CLICKS: ["messages"], BUSINESS_BOOKINGS: ["bookings"],
 };
 
 const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
