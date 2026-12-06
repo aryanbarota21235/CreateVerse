@@ -3,9 +3,9 @@ import * as db from "@/lib/db";
 import { businessType } from "@/lib/categories";
 import { disconnectMeta } from "./meta";
 import {
-  addMonths,
   hasReviewQr,
   hasReviewReplies,
+  paidPeriod,
   servicesOfOffering,
   todayIST,
   usesGoogle,
@@ -168,24 +168,18 @@ export async function recordPayment(
   const b = await getBusiness(businessId);
   if (!b) throw new Error("Client not found.");
   const today = todayIST();
-  const start = b.paidUntil && b.paidUntil >= today ? nextDay(b.paidUntil) : today;
-  const paidUntil = addMonths(start, p.months);
+  const paidOn = p.paidOn || today;
+  const paidUntil = paidPeriod(b.paidUntil, paidOn, p.months).until;
   const payment = await db.insert<Payment>("payments", {
     businessId,
     amountInr: p.amountInr,
     method: p.method,
     months: p.months,
     note: p.note,
-    paidOn: p.paidOn || today,
+    paidOn,
   });
   const business = (await updateBusiness(businessId, { paidUntil }))!;
   return { payment, business };
-}
-
-function nextDay(day: string) {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
 }
 
 // ---------- scan counters ----------

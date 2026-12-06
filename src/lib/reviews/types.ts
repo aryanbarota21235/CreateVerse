@@ -242,6 +242,20 @@ export function addMonths(from: string, months: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * The day a payment's months start, and the day they end. A client still paid up on the payment date gets
+ * the months added after their paid-until; anyone else starts on the payment date itself (not on today).
+ */
+export function paidPeriod(paidUntil: string | null | undefined, paidOn: string, months: number) {
+  let from = paidOn;
+  if (paidUntil && paidUntil >= paidOn) {
+    const d = new Date(`${paidUntil}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    from = d.toISOString().slice(0, 10);
+  }
+  return { from, until: addMonths(from, months), extends: from !== paidOn };
+}
+
 export const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 export type ReviewEventType = "rated" | "copied";

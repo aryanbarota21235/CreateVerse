@@ -3,6 +3,7 @@ import type { GoogleProfile } from "./replies-types";
 const ACCOUNT_API = "https://mybusinessaccountmanagement.googleapis.com/v1";
 const LOCATION_API = "https://mybusinessbusinessinformation.googleapis.com/v1";
 const REVIEW_API = "https://mybusiness.googleapis.com/v4";
+const PERFORMANCE_API = "https://businessprofileperformance.googleapis.com/v1";
 
 const googleCredentials = () => ({
   client_id: process.env.GBP_CLIENT_ID,
@@ -159,4 +160,54 @@ export function publishGooglePost(accessToken: string, { accountId, locationId }
       ...(post.photoUrl ? { media: [{ mediaFormat: "PHOTO", sourceUrl: post.photoUrl }] } : {}),
     }),
   });
+}
+
+// ---------- performance (Business Profile Performance API) ----------
+
+export const DAILY_METRICS = [
+  "BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "BUSINESS_IMPRESSIONS_MOBILE_MAPS", "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
+  "CALL_CLICKS", "BUSINESS_DIRECTION_REQUESTS", "WEBSITE_CLICKS", "BUSINESS_CONVERSATIONS", "BUSINESS_BOOKINGS",
+] as const;
+export type DailyMetric = (typeof DAILY_METRICS)[number];
+type GoogleDate = { year: number; month: number; day: number };
+export type DailySeries = { dailyMetric: DailyMetric; timeSeries?: { datedValues?: { date: GoogleDate; value?: string }[] } };
+
+/** Day-by-day counts for a listing between two days ("YYYY-MM-DD"), one series per metric. Google leaves out the value on a day with none. */
+export async function listDailyMetrics(accessToken: string, locationId: string, from: string, to: string, signal: AbortSignal) {
+  if (!validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  const params = new URLSearchParams();
+  for (const metric of DAILY_METRICS) params.append("dailyMetrics", metric);
+  for (const [name, day] of [["start_date", from], ["end_date", to]] as const) {
+    const [year, month, date] = day.split("-").map(Number);
+    params.set(`dailyRange.${name}.year`, String(year));
+    params.set(`dailyRange.${name}.month`, String(month));
+    params.set(`dailyRange.${name}.day`, String(date));
+  }
+  const data = await googleRequest<{ multiDailyMetricTimeSeries?: { dailyMetricTimeSeries?: DailySeries[] }[] }>(
+    accessToken, `${PERFORMANCE_API}/locations/${locationId}:fetchMultiDailyMetricsTimeSeries?${params}`, signal,
+  );
+  return (data.multiDailyMetricTimeSeries ?? []).flatMap((group) => group.dailyMetricTimeSeries ?? []);
+}
+
+export type SearchKeyword = { searchKeyword: string; insightsValue?: { value?: string; threshold?: string } };
+
+/** The words people typed on Google that showed this listing, for one month ("YYYY-MM"). Google hides exact counts under a small threshold. */
+export async function listSearchKeywords(accessToken: string, locationId: string, month: string, signal: AbortSignal) {
+  if (!validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
+  const [year, monthOfYear] = month.split("-").map(Number);
+  const rows: SearchKeyword[] = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({
+      "monthlyRange.start_month.year": String(year), "monthlyRange.start_month.month": String(monthOfYear),
+      "monthlyRange.end_month.year": String(year), "monthlyRange.end_month.month": String(monthOfYear),
+      pageSize: "100", ...(pageToken ? { pageToken } : {}),
+    });
+    const page = await googleRequest<{ searchKeywordsCounts?: SearchKeyword[]; nextPageToken?: string }>(
+      accessToken, `${PERFORMANCE_API}/locations/${locationId}/searchkeywords/impressions/monthly?${params}`, signal,
+    );
+    rows.push(...(page.searchKeywordsCounts ?? []));
+    pageToken = rows.length < 300 ? page.nextPageToken ?? "" : "";
+  } while (pageToken);
+  return rows;
 }

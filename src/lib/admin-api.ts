@@ -14,6 +14,7 @@ import {
   sameServices,
   serviceNames,
   slugify,
+  todayIST,
   type ReviewBusinessInput,
   type Service,
 } from "@/lib/reviews/types";
@@ -160,6 +161,7 @@ export function parsePayment(b: Record<string, unknown>) {
   if (!(months >= 1 && months <= 60)) throw new BadInput("Months must be between 1 and 60.");
   const paidOn = str(b.paidOn, 10);
   if (paidOn && !isDay(paidOn)) throw new BadInput("Paid on must be a date.");
+  if (paidOn > todayIST()) throw new BadInput("Pick today or an earlier date for the payment.");
   return { amountInr, months, method: oneOf(b.method, PAYMENT_METHODS, "UPI"), note: str(b.note, 300), paidOn };
 }
 

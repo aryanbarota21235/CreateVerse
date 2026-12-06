@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { IndianRupee } from "lucide-react";
 import { CARD, FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
-import { PAYMENT_METHODS, inr, subscriptionOf, todayIST, type Payment, type Plan, type ReviewBusiness, sameServices, serviceNames } from "@/lib/reviews/types";
+import { PAYMENT_METHODS, inr, paidPeriod, subscriptionOf, todayIST, type Payment, type Plan, type ReviewBusiness, sameServices, serviceNames } from "@/lib/reviews/types";
 import { Empty, Panel, Pill, Problem, TABLE, TD, TH, TR, fmtDate, useAction } from "../ui";
 import { OUTLINE, SUB_TONE, planLine, subWord } from "./parts";
 import { ServicePlanDialog, plansFor } from "./service-plan";
@@ -22,7 +22,9 @@ export default function PaymentsTab({ b, plans: allPlans, payments }: { b: Revie
   const [changing, setChanging] = useState(false);
   const { run, busy, error } = useAction();
   const sub = subscriptionOf(b);
-  const stillPaid = b.paidUntil && b.paidUntil >= todayIST();
+  // What this payment will cover, worked out the same way the server does it, from the date in the form.
+  const months = Number(f.months);
+  const period = f.paidOn && months >= 1 && months <= 60 ? paidPeriod(b.paidUntil, f.paidOn, months) : null;
   const total = payments.reduce((n, p) => n + p.amountInr, 0);
 
   async function save(e: React.FormEvent) {
@@ -81,9 +83,11 @@ export default function PaymentsTab({ b, plans: allPlans, payments }: { b: Revie
       <form onSubmit={save} className={`${CARD} p-5`}>
         <h2 className="text-base font-semibold tracking-tight text-[#102A43]">Record a payment</h2>
         <p className="mt-2 rounded-xl bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-900 ring-1 ring-sky-100">
-          {stillPaid
-            ? `Paid until ${fmtDate(b.paidUntil)}. This adds ${f.months || "…"} month(s) after that.`
-            : `This makes ${names} live from today for ${f.months || "…"} month(s).`}
+          {!period
+            ? "Fill in the months and the date to see what this payment covers."
+            : period.extends
+              ? `Already paid until ${fmtDate(b.paidUntil)}. This adds ${months} month${months > 1 ? "s" : ""} after that: paid until ${fmtDate(period.until)}.`
+              : `${names}: ${months} month${months > 1 ? "s" : ""} from ${fmtDate(period.from)}, so paid until ${fmtDate(period.until)}.${period.until < todayIST() ? " That date has already passed, so the client will still show as not paid." : ""}`}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-4">
           {plans.length > 0 && (
@@ -115,8 +119,8 @@ export default function PaymentsTab({ b, plans: allPlans, payments }: { b: Revie
             </select>
           </div>
           <div>
-            <label className={LABEL} htmlFor="pay-on">Date</label>
-            <input id="pay-on" type="date" value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} className={FIELD} />
+            <label className={LABEL} htmlFor="pay-on">Date paid</label>
+            <input id="pay-on" type="date" required max={todayIST()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} className={FIELD} />
           </div>
           <div className="col-span-2">
             <label className={LABEL} htmlFor="pay-note">Note (optional)</label>
