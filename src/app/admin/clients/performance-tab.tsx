@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Eye, Globe, MapPin, MessageCircle, Phone, RefreshCw, Search, Users } from "lucide-react";
 import { CARD, FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
@@ -136,18 +136,21 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
+  // Only the newest request counts: an answer for dates chosen earlier must not replace the ones on screen.
+  const asked = useRef(0);
   const load = useCallback(async (r: Range) => {
+    const mine = ++asked.current;
     setLoading(true);
     setError("");
     try {
       const res = await fetch(`/api/admin/businesses/${b.id}/performance?from=${r.from}&to=${r.to}`, { cache: "no-store" });
       const data = (await res.json().catch(() => null)) as { report?: PerformanceReport; error?: string } | null;
       if (!res.ok || !data?.report) throw new Error(data?.error || "Google's numbers could not be read. Try again.");
-      setReport(data.report);
+      if (mine === asked.current) setReport(data.report);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Google's numbers could not be read. Try again.");
+      if (mine === asked.current) setError(e instanceof Error ? e.message : "Google's numbers could not be read. Try again.");
     } finally {
-      setLoading(false);
+      if (mine === asked.current) setLoading(false);
     }
   }, [b.id]);
   useEffect(() => { void load(range); }, [load, range]);
@@ -217,6 +220,8 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
     <>
       {head}
       <Problem message={error} />
+      {loading && <p role="status" className="px-1 text-[13px] font-semibold text-accent">Reading the new dates from Google…</p>}
+      <div className={`space-y-4 transition-opacity ${loading ? "pointer-events-none opacity-40" : ""}`} aria-busy={loading}>
       <h3 className="px-1 text-[13px] font-semibold text-[#102A43]">
         {rangeName(report.from, report.to)}
         {compared ? <span className="font-normal text-slate-600">, compared with the time before ({rangeName(report.beforeFrom, report.beforeTo)})</span>
@@ -313,6 +318,7 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
           Everything here is counted by Google on the client’s Google listing (the box with the shop’s name, photos and buttons). Nothing is counted on the client’s own website.
         </p>
       </Panel>
+      </div>
     </>
   );
 }
