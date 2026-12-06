@@ -18,8 +18,8 @@ export function subWord(b: Pick<ReviewBusiness, "sold" | "active" | "paidUntil">
 }
 
 export const REPLY_NEXT: Record<ReplyStatus, string> = {
-  "Connect Google": "Next: send the client a link to connect their Google account.",
-  "Choose location": "Next: choose the client’s Google Maps listing.",
+  "Connect Google": "Next: send the client a link to connect their Google account (Overview → Google connection).",
+  "Choose location": "Next: choose the client’s Google Maps listing (Overview → Google connection).",
   "Approval needed": "Next: get the client’s OK for all star ratings and turn it on again.",
   Off: "Set up and saved, but switched off.",
   "Not paid": "Turned on, but paused: record a payment to start replies.",

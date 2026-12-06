@@ -6,6 +6,7 @@ import { Check, Copy, ExternalLink, Link2, MessageCircle, RefreshCw } from "luci
 import { CARD, FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import { NAME_TAG, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
 import type { ReviewBusiness } from "@/lib/reviews/types";
+import Link from "next/link";
 import { Problem, useAction } from "../ui";
 
 type Setup = {
@@ -38,8 +39,9 @@ function Step({ n, title, done, locked, lockedText, children }: { n: number; tit
 
 /**
  * The four setup steps for a client's Google auto-replies, and the button that checks for new reviews now.
- * `connectionOnly` shows just the first two (connect Google, choose the listing), for a client who has
- * Google posts without Auto-replies.
+ * `connectionOnly` shows just the first two (connect Google, choose the listing): the Google connection card on
+ * Overview, shared by Auto-replies, Google posts and Performance. Without it (the Auto-replies tab) only the
+ * reply steps show, with a line pointing to Overview for the connection.
  */
 export default function ReplySettings({ business, connectionOnly = false, onSaved }: { business: ReviewBusiness; connectionOnly?: boolean; onSaved?: () => void }) {
   const url = `/api/admin/businesses/${business.id}/replies`;
@@ -110,7 +112,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
 
   const connected = Boolean(setup?.googleConfigured);
   useEffect(() => {
-    if (connected && profiles === null && !readingProfiles) loadProfiles();
+    if (connectionOnly && connected && profiles === null && !readingProfiles) loadProfiles();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected]);
 
@@ -122,7 +124,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
 
   if (!setup || !draft) {
     return <section className={`${CARD} p-5`}>
-      {loadError ? <Problem message={loadError} /> : <p className="text-sm text-slate-600">Loading reply settings…</p>}
+      {loadError ? <Problem message={loadError} /> : <p className="text-sm text-slate-600">{connectionOnly ? "Loading the Google connection…" : "Loading reply settings…"}</p>}
     </section>;
   }
 
@@ -153,7 +155,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
       setDraft(settings);
       setConfirmed(false);
       onSaved?.();
-      setNote(connectionOnly ? (settings.locationId ? "Listing saved. Posts go out on this listing." : "Saved. No listing is chosen.") : settings.enabled ? (setup?.paidUp ? "Auto-replies are on. New reviews get a reply at the next daily check (about 10 a.m.)." : "Saved. Auto-replies start once a payment is recorded.") : "Reply settings saved. Auto-replies are off.");
+      setNote(connectionOnly ? (!settings.locationId ? "Saved. No listing is chosen." : saved.enabled && !settings.enabled ? "Listing saved. Auto-replies were switched off because the listing changed: turn them on again in Auto-replies." : "Listing saved. Auto-replies, Google posts and Performance use this listing.") : settings.enabled ? (setup?.paidUp ? "Auto-replies are on. New reviews get a reply at the next daily check (about 10 a.m.)." : "Saved. Auto-replies start once a payment is recorded.") : "Reply settings saved. Auto-replies are off.");
     }
   }
 
@@ -193,11 +195,11 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
   }
 
   async function disconnect() {
-    if (!confirm(`Disconnect this client’s Google account? ${connectionOnly ? "Posts" : "Auto-replies and posts"} stop until they connect again.`)) return;
+    if (!confirm("Disconnect this client’s Google account? Auto-replies, Google posts and Performance stop until they connect again.")) return;
     if (await run(`${url}/connection`, "DELETE")) {
       refreshConnection();
       onSaved?.();
-      setNote(connectionOnly ? "Google account disconnected. Posts wait until it is connected again." : "Google account disconnected. Auto-replies are off.");
+      setNote("Google account disconnected. Auto-replies, Google posts and Performance wait until it is connected again.");
     }
   }
 
@@ -224,6 +226,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
       )}
 
       <fieldset disabled={busy} className="space-y-3">
+        {connectionOnly ? <>
         <Step n={1} title="Connect the client’s Google account" done={connected}>
           {connected ? (
             <>
@@ -265,7 +268,8 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
           <div className="flex flex-wrap gap-2">
             <select id="reply-profile" aria-label="Google Business Profile" className={`${FIELD} min-w-48 flex-1`} value={selected} onChange={(e) => {
               const [accountId = "", locationId = ""] = e.target.value.split(":");
-              update({ accountId, locationId, ...(locationId ? {} : { enabled: false }) });
+              // A new listing needs the client's OK for replies again, so it switches them off; they are turned on again in Auto-replies.
+              update({ accountId, locationId, ...(locationId && !saved.enabled ? {} : { enabled: false }) });
             }}>
               <option value="">{readingProfiles ? "Loading listings…" : "Choose a listing"}</option>
               {selected && !hasSelectedOption && <option value={selected}>Saved listing ({draft.locationId})</option>}
@@ -277,9 +281,15 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
           </div>
           {profiles?.length === 0 && <p className="text-xs text-amber-800">This Google account doesn’t manage any listing. Ask the client to connect the account that does (Disconnect, then send a new link).</p>}
         </Step>
+        </> : (
+          <p className={`rounded-2xl p-4 text-sm ring-1 ${connected && located ? "bg-white text-slate-600 ring-emerald-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>
+            Google account and listing: <b>{!connected ? "not connected" : !located ? "connected, no listing chosen" : "connected, listing chosen"}</b>.{" "}
+            They are set up once for all Google services, in <Link href={`/admin/clients/${business.id}`} className="font-semibold underline">Overview → Google connection</Link>.
+          </p>
+        )}
 
         {!connectionOnly && <>
-        <Step n={3} title="Write the replies" done={connected && located && !aiBlocked} locked={!connected || !located} lockedText="Available once a location is chosen.">
+        <Step n={1} title="Write the replies" done={connected && located && !aiBlocked} locked={!connected || !located} lockedText="Available once a location is chosen.">
           <div>
             <label htmlFor="reply-mode" className={LABEL}>How replies are written</label>
             <select id="reply-mode" value={draft.mode} className={FIELD} onChange={(e) => update({ mode: e.target.value as ReplyMode })}>
@@ -312,7 +322,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
           </div>
         </Step>
 
-        <Step n={4} title="Get the client’s OK and turn on" done={saved.enabled && !dirty} locked={!connected || !located} lockedText="Available once a location is chosen.">
+        <Step n={2} title="Get the client’s OK and turn on" done={saved.enabled && !dirty} locked={!connected || !located} lockedText="Available once a location is chosen.">
           {!setup.paidUp && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">No payment covers today. You can turn this on now, but replies start only after you record a payment.</p>}
           {saved.needsRatingApproval && <p className="text-xs font-medium text-amber-800">The earlier rule covered only 5-star reviews. Get the client’s OK for all ratings and turn it on again.</p>}
           {/* One tick: turning it on is the client's OK for the replies above. */}

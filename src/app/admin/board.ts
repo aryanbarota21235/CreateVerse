@@ -57,15 +57,15 @@ export function needsOf(b: ReviewBusiness, ctx: { replyStatus?: ReplyStatus; goo
   if (sub === "Expiring") needs.push({ about: "payment", text: b.paidUntil === today ? "The plan ends today" : `The plan ends on ${fmtDate(b.paidUntil)}`, sub: b.paidUntil === today ? "Renew it today so nothing stops tomorrow." : "Renew it before then so nothing stops.", action: "Record payment", href: pay });
   const { replyStatus, google } = ctx;
   if (replyStatus && ["Connect Google", "Choose location", "Approval needed", "Check failed"].includes(replyStatus))
-    needs.push({ about: "replies", text: `Auto-replies: ${replyStatus}`, sub: REPLY_NEXT[replyStatus], action: "Open Auto-replies", href: clientPath(b.id, "replies") });
+    needs.push({ about: "replies", text: `Auto-replies: ${replyStatus}`, sub: REPLY_NEXT[replyStatus], ...(["Connect Google", "Choose location"].includes(replyStatus) ? { action: "Open Google connection", href: clientPath(b.id) } : { action: "Open Auto-replies", href: clientPath(b.id, "replies") }) });
   if (hasPosts(b)) {
     const posts = clientPath(b.id, "posts");
     // With Auto-replies too, the missing connection is already said once, above.
     if (!hasReviewReplies(b) && (!google?.connected || !google.locationId))
       needs.push({
-        about: "posts", action: "Open Google posts", href: posts,
+        about: "posts", action: "Open Google connection", href: clientPath(b.id),
         text: google?.connected ? "Google posts: choose the listing" : "Google posts: connect Google",
-        sub: google?.connected ? "Pick this client’s Google listing so posts can go out." : "Send the client the Google connect link from the Google posts tab.",
+        sub: google?.connected ? "Pick this client’s Google listing so posts can go out." : "Send the client the Google connect link from Overview → Google connection.",
       });
     postNeeds("posts", "Google posts", posts, ctx.posts);
   }

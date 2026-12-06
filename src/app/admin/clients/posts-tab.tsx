@@ -6,10 +6,9 @@ import { ExternalLink, ImagePlus, Pencil, Send, Share2, Sparkles, Trash2, Type }
 import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import type { MetaState } from "@/lib/reviews/meta";
 import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_KIND_NAME, POST_TEXT_LENGTH, kindsFor, postKind, type GooglePost, type LibraryPhoto, type PostChannel, type PostKind } from "@/lib/reviews/posts-types";
-import { hasReviewReplies, todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
+import { todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Pill, Problem, useAction } from "../ui";
 import { OUTLINE, ServiceStrip, clientPath } from "./parts";
-import ReplySettings from "./reply-settings";
 import SocialConnection from "./social-connection";
 
 type Data = { posts: GooglePost[]; library: LibraryPhoto[]; ready: boolean; meta: MetaState | null; aiConfigured: boolean; pictureAi: boolean; paidUp: boolean };
@@ -81,8 +80,6 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<Tab>("ai");
-  const [showGoogle, setShowGoogle] = useState(false);
-  const withReplies = hasReviewReplies(business);
   const [note, setNote] = useState("");
   // Make with AI
   const [count, setCount] = useState("5");
@@ -265,19 +262,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
         status={<Pill tone={failed ? "bad" : scheduled ? "good" : "plain"}>{failed ? `${failed} failed` : scheduled ? `${scheduled} scheduled` : "Nothing scheduled"}</Pill>} />
       {social && data.meta
         ? <SocialConnection key={`${data.meta.connected}-${data.meta.expired}-${data.meta.page?.id ?? ""}-${data.meta.pages.length}`} business={business} meta={data.meta} onChanged={load} />
-        : withReplies
-        ? !data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the location first, in <Link href={clientPath(business.id, "replies")} className="font-semibold underline">Auto-replies, Settings</Link>. You can prepare posts now; they go out once Google is connected.</p>
-        : (
-          <section className={`${CARD} p-5`}>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="min-w-0 flex-1 text-base font-semibold tracking-tight text-[#102A43]">Google connection</h2>
-              <Pill tone={data.ready ? "good" : "warn"}>{data.ready ? "Connected, listing chosen" : "Needs setting up"}</Pill>
-              {data.ready && <button type="button" className={OUTLINE} aria-expanded={showGoogle} onClick={() => setShowGoogle((v) => !v)}>{showGoogle ? "Hide" : "Change"}</button>}
-            </div>
-            {!data.ready && <p className="mt-1 text-sm text-slate-600">Posts go out on the client’s own Google listing. Connect their Google account and choose the listing; you can prepare posts meanwhile.</p>}
-            {(!data.ready || showGoogle) && <div className="mt-3"><ReplySettings business={business} connectionOnly onSaved={load} /></div>}
-          </section>
-        )}
+        : !data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the listing first, in <Link href={clientPath(business.id)} className="font-semibold underline">Overview → Google connection</Link>. You can prepare posts now; they go out once Google is connected.</p>}
       {data.ready && !data.paidUp && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">No payment covers today. Posts wait until a <Link href={clientPath(business.id, "payments")} className="font-semibold underline">payment is recorded</Link>.</p>}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">

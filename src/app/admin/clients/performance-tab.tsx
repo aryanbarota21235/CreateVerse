@@ -6,7 +6,7 @@ import { ArrowDownRight, ArrowUpRight, Check, Eye, Gauge, Globe, MapPin, Message
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import {
   addDays, addMonthsToFirst, bandOf, dayName, daysBetween, earliestDay, latestDay, leadsOf, monthName, rangeName, scoreOf, sum, viewsOf, wholeMonths,
-  type DayNumbers, type PerformanceExtras, type PerformanceReport, type SearchReport,
+  type DayNumbers, type PerformanceExtras, type PerformanceReport, type SearchReport, type SearchRow,
 } from "@/lib/reviews/performance-types";
 import { hasReviewReplies, todayIST, type ReviewBusiness } from "@/lib/reviews/types";
 import { Empty, Panel, Problem, TABLE, TD, TH, TR } from "../ui";
@@ -183,6 +183,56 @@ const DATE = "h-9 rounded-lg border-0 bg-[#102A43]/[0.05] px-2.5 text-[13px] fon
 
 type Own = Range & { cfrom: string; cto: string };
 
+const pagePath = (url: string) => url.replace(/^https?:\/\/[^/]+/, "") || "/";
+
+/** One row of the top searches or top pages; tapping it opens what it is made of: the pages a search opened, or the searches that reached a page. */
+function SearchLine({ api, from, to, row, n, page }: { api: string; from: string; to: string; row: SearchRow; n: number; page: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<SearchRow[] | null>(null);
+  const [error, setError] = useState("");
+  const toggle = async () => {
+    setOpen(!open);
+    if (open || rows) return;
+    try {
+      const res = await fetch(`${api}?from=${from}&to=${to}&${page ? "page" : "query"}=${encodeURIComponent(row.name)}`, { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as { rows?: SearchRow[]; error?: string } | null;
+      if (!data?.rows) throw new Error(data?.error || "Could not be read. Try again.");
+      setRows(data.rows);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not be read. Try again.");
+      setOpen(false);
+    }
+  };
+  return (
+    <li className="border-b border-[#102A43]/[0.05] last:border-0">
+      <button type="button" aria-expanded={open} onClick={() => { void toggle(); }} className="flex w-full min-w-0 items-center gap-3 py-2 text-left hover:bg-slate-50">
+        <span className="w-5 shrink-0 text-right text-xs font-semibold text-slate-400">{n}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-900" title={row.name}>{page ? pagePath(row.name) : row.name}</span>
+        <span className="hidden shrink-0 text-xs text-slate-500 sm:inline">shown {num(row.shown)} · place {row.position.toFixed(1)}</span>
+        <span className="w-16 shrink-0 text-right text-[13px] font-semibold text-[#102A43]">{num(row.clicks)} <span className="text-xs font-normal text-slate-500">{row.clicks === 1 ? "click" : "clicks"}</span></span>
+      </button>
+      <p className="-mt-1 pb-1.5 pl-8 text-xs text-slate-500 sm:hidden">shown {num(row.shown)} · place {row.position.toFixed(1)}</p>
+      {error && <p className="pb-2 pl-8 text-xs text-rose-700">{error}</p>}
+      {open && (
+        <div className="mb-2 ml-8 rounded-lg bg-slate-50 px-3 py-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{page ? "Searches that reached this page" : "Pages this search opened"}</p>
+          {!rows ? <p className="py-1 text-xs text-slate-500">Reading…</p> : rows.length === 0 ? <p className="py-1 text-xs text-slate-500">Google lists none (it hides rare searches).</p> : (
+            <ul>
+              {rows.map((r) => (
+                <li key={r.name} className="flex min-w-0 items-center gap-2 py-1 text-xs">
+                  <span className="min-w-0 flex-1 truncate text-slate-800" title={r.name}>{page ? r.name : pagePath(r.name)}</span>
+                  <span className="shrink-0 text-slate-500">place {r.position.toFixed(1)}</span>
+                  <span className="w-14 shrink-0 text-right font-semibold text-[#102A43]">{num(r.clicks)} {r.clicks === 1 ? "click" : "clicks"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 const siteName = (site: string) => site.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
 
 /** The client's website in Google Search, from Google Search Console: its own read-only Google connection, made with a link. */
@@ -233,13 +283,13 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
         <div className="space-y-3 px-5 py-5 text-[13px] text-slate-600">
           <p>
             This shows how often the client’s <b className="text-[#102A43]">website</b> came up in Google Search and was clicked, from Google Search Console.
-            New Google connection links (Auto-replies or Google posts) now ask for this too, so a client connected from now on gets it with the same Allow.
+            The Google connection link on Overview asks for this too, so a client connected from now on gets it with the same Allow.
             A client connected earlier can get it without touching the listing: send the link below to whoever has the website in Search Console.
           </p>
           {!search.configured ? <Problem message="The Google connection keys are not set on this site yet, so a link cannot be made." /> : link ? (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <input readOnly aria-label="Connection link" value={link} onFocus={(e) => e.target.select()} className={`${DATE} min-w-0 flex-1 font-normal`} />
-              <button type="button" className={CHIP_OFF} onClick={() => { void navigator.clipboard.writeText(link).then(() => setCopied(true)); }}>{copied ? "Copied" : "Copy link"}</button>
+              <button type="button" className={CHIP_OFF} onClick={() => { navigator.clipboard.writeText(link).then(() => setCopied(true), () => setError("Copying did not work here: select the link and copy it.")); }}>{copied ? "Copied" : "Copy link"}</button>
               <a href={link} target="_blank" rel="noreferrer" className={CHIP_ON + " inline-flex items-center"}>Open it myself</a>
               <button type="button" className={CHIP_OFF} onClick={() => { void load(); }}>I have connected, check</button>
               <span className="basis-full text-xs text-slate-500">The link works once and for 24 hours.</span>
@@ -259,20 +309,14 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
     { label: "Clicks", value: num(now.clicks), moved: before ? change(now.clicks, before.clicks) : null, was: before ? num(before.clicks) : "" },
     { label: "Times shown", value: num(now.shown), moved: before ? change(now.shown, before.shown) : null, was: before ? num(before.shown) : "" },
     { label: "Clicks per 100 times shown", value: rate(now).toFixed(1), moved: null, was: before ? rate(before).toFixed(1) : "" },
-    { label: "Average place in results", value: now.position ? now.position.toFixed(1) : "–", moved: null, was: before?.position ? before.position.toFixed(1) : "" },
+    { label: "Average place, all searches", value: now.position ? now.position.toFixed(1) : "–", moved: null, was: before?.position ? before.position.toFixed(1) : "" },
   ] : [];
   const list = (heading: string, rows: SearchReport["queries"], page = false) => (
     <div className="min-w-0">
       <p className={`${TAG} px-5 pt-4`}>{heading}</p>
       {rows.length === 0 ? <p className="px-5 py-3 text-[13px] text-slate-500">Nothing in these dates.</p> : (
         <ul className="px-5 py-2">
-          {rows.map((r) => (
-            <li key={r.name} className="flex min-w-0 items-center gap-3 border-b border-[#102A43]/[0.05] py-2 last:border-0">
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-900" title={r.name}>{page ? r.name.replace(/^https?:\/\/[^/]+/, "") || "/" : r.name}</span>
-              <span className="shrink-0 text-xs text-slate-500">shown {num(r.shown)} · place {r.position.toFixed(1)}</span>
-              <span className="w-16 shrink-0 text-right text-[13px] font-semibold text-[#102A43]">{num(r.clicks)} <span className="text-xs font-normal text-slate-500">{r.clicks === 1 ? "click" : "clicks"}</span></span>
-            </li>
-          ))}
+          {rows.map((r, i) => <SearchLine key={r.name} api={api} from={from} to={to} row={r} n={i + 1} page={page} />)}
         </ul>
       )}
     </div>
@@ -299,9 +343,13 @@ function WebsiteSearch({ b, from, to, cfrom, cto }: { b: ReviewBusiness; from: s
             })}
           </div>
           <div className="grid grid-cols-1 border-t border-[#102A43]/[0.06] lg:grid-cols-2">
-            {list("What people searched", search.queries)}
-            {list("Pages they landed on", search.pages, true)}
+            {list("Top 10 searches", search.queries)}
+            {list("Top 10 pages", search.pages, true)}
           </div>
+          <p className="border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">
+            Two separate lists, each sorted by clicks: a search and the page beside it are not a pair. Tap a search to see which pages it opened, or a page to see what people searched to reach it.
+            “Place” is the average position on Google for that search; the place at the top is the average over every search, so name searches for client pages pull it down.
+          </p>
         </>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t border-[#102A43]/[0.06] px-5 py-3 text-xs text-slate-500">
@@ -517,7 +565,7 @@ export default function PerformanceTab({ b }: { b: ReviewBusiness }) {
   useEffect(() => { void load(); }, [load]);
 
   const yesterday = addDays(todayIST(), -1);
-  const connection = clientPath(b.id, hasReviewReplies(b) ? "replies" : "posts");
+  const connection = clientPath(b.id);
   const head = (
     <section className={`${CARD} px-4 py-3 sm:px-5`}>
       <div className="flex flex-wrap items-center gap-2">

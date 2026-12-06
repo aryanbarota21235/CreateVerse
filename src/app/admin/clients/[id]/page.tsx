@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ImagePlus, IndianRupee, Link2, MessageSquareReply, QrCode, Share2, UserRound } from "lucide-react";
+import { AlertTriangle, ImagePlus, IndianRupee, MessageSquareReply, QrCode, Share2, UserRound } from "lucide-react";
 import { CARD, PRIMARY } from "@/lib/reviews/look";
 import { postedReplies, replySettingsFor } from "@/lib/reviews/auto-replies";
 import { getClientConnection, hasClientGoogleAccess } from "@/lib/reviews/google-connections";
@@ -12,6 +12,8 @@ import { Panel, Pill, fmtDate, fmtDateTime } from "../../kit";
 import { IconTile, NO_STATS, OUTLINE, SUB_TONE, clientPath, planLine, subWord } from "../parts";
 import { needsOf, plural, postsState, short, socialState, waitingPosts } from "../../board";
 import { clientFor, type ClientParams } from "./data";
+import GoogleConnection from "../google-connection";
+import { searchSiteFor } from "@/lib/reviews/search-console";
 
 type Icon = React.ComponentType<{ size?: number; strokeWidth?: number }>;
 type Event = { at: string; icon: Icon; service: string; text: string };
@@ -67,7 +69,7 @@ export default async function ClientOverview({ params }: ClientParams) {
   const hasPostsService = hasPosts(b);
   const google = usesGoogle(b);
   const social = hasSocial(b);
-  const [allStats, payments, posts, socialPosts, meta, log, settings, connection] = await Promise.all([
+  const [allStats, payments, posts, socialPosts, meta, log, settings, connection, searchSite] = await Promise.all([
     qr ? statsByBusiness() : null,
     listPayments(id),
     hasPostsService ? listPosts(id) : [],
@@ -76,6 +78,7 @@ export default async function ClientOverview({ params }: ClientParams) {
     replies ? postedReplies(id) : [],
     google ? replySettingsFor(b) : null,
     google ? getClientConnection(b) : null,
+    google ? searchSiteFor(b) : null,
   ]);
   const stats = allStats?.[id] ?? NO_STATS;
   const sub = subscriptionOf(b);
@@ -84,7 +87,6 @@ export default async function ClientOverview({ params }: ClientParams) {
   const posted = posts.filter((p) => p.status === "posted");
 
   const connected = google && hasClientGoogleAccess(connection);
-  const googleTab = clientPath(id, replies ? "replies" : "posts");
   const pay = clientPath(id, "payments");
   const needs = needsOf(b, { replyStatus, google: { connected: Boolean(connected), locationId: settings?.locationId ?? "" }, posts, meta: meta ?? undefined, socialPosts });
   const socialWord = socialState(b, meta ?? undefined, socialPosts);
@@ -122,6 +124,8 @@ export default async function ClientOverview({ params }: ClientParams) {
           </ul>
         </Panel>
       )}
+
+      {google && <GoogleConnection b={b} connected={Boolean(connected)} located={Boolean(settings?.locationId)} site={searchSite} />}
 
       <div className="grid gap-4 md:grid-cols-2">
         {qr ? (
@@ -181,24 +185,6 @@ export default async function ClientOverview({ params }: ClientParams) {
         </Panel>
 
         <div className="space-y-4">
-          {google && (
-            <section className={`${CARD} space-y-2.5 p-5`}>
-              <div className="flex items-center gap-3">
-                <IconTile icon={Link2} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-base font-semibold leading-tight tracking-tight text-[#102A43]">Google connection</h2>
-                  <div className="mt-1"><Pill tone={connected ? "good" : "warn"}>{connected ? "Connected" : "Not connected"}</Pill></div>
-                </div>
-              </div>
-              <p className="text-[13px] text-slate-500">
-                {connected
-                  ? settings?.locationId ? "The Google account is connected and the listing is chosen." : "The Google account is connected. The listing is not chosen yet."
-                  : "The client has not connected their Google account yet."}{" "}
-                Auto-replies and Google posts both use this one connection.
-              </p>
-              <Link href={googleTab} className={OUTLINE}>{connected ? "Connection and listing" : "Connect Google"}</Link>
-            </section>
-          )}
           <section className={`${CARD} space-y-2.5 p-5`}>
             <div className="flex items-center gap-3">
               <IconTile icon={UserRound} />

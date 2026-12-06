@@ -64,6 +64,12 @@ function refreshToken(connection: SearchConnection) {
   return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString("utf8");
 }
 
+/** The website chosen for the client: null when Search Console is not connected, "" when connected but not chosen yet. */
+export async function searchSiteFor(business: ReviewBusiness) {
+  const connection = await connectionFor(business);
+  return connection ? connection.site : null;
+}
+
 export const removeSearchConnection = (business: ReviewBusiness) => db.remove(COLLECTION, business.id);
 
 /** Remembers which of the account's websites belongs to this client. */
@@ -86,7 +92,38 @@ function problem(e: unknown) {
 /** "sc-domain:example.com" and "https://www.example.com/" both read as "example.com". */
 export const siteName = (site: string) => site.replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
 
+/** The account's websites, and the one for this client: the saved choice, or the only website there is (then saved, so every screen agrees). */
+async function sitesFor(business: ReviewBusiness, connection: SearchConnection, token: string, signal: AbortSignal) {
+  const listed = await googleRequest<{ siteEntry?: { siteUrl: string; permissionLevel?: string }[] }>(token, `${API}/sites`, signal);
+  const sites = (listed.siteEntry ?? []).filter((s) => s.permissionLevel !== "siteUnverifiedUser").map((s) => s.siteUrl).sort();
+  const site = sites.includes(connection.site) ? connection.site : sites.length === 1 ? sites[0] : "";
+  if (site !== connection.site) await db.update<SearchConnection>(COLLECTION, business.id, { site });
+  return { sites, site };
+}
+
 type ApiRow = { keys?: string[]; clicks?: number; impressions?: number; ctr?: number; position?: number };
+
+/** For one search, the pages it opened; for one page, the searches that reached it (top 10 by clicks). */
+export async function searchBreakdown(business: ReviewBusiness, range: { from: string; to: string }, by: "query" | "page", value: string): Promise<SearchRow[]> {
+  const connection = await connectionFor(business);
+  if (!connection) throw new BadInput("Connect Google Search Console first.");
+  try {
+    const token = await googleAccessToken(refreshToken(connection));
+    const signal = AbortSignal.timeout(20_000);
+    const { site } = await sitesFor(business, connection, token, signal);
+    if (!site) throw new BadInput("Choose the client’s website first.");
+    const data = await googleRequest<{ rows?: ApiRow[] }>(token, `${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, signal, {
+      method: "POST",
+      body: JSON.stringify({
+        startDate: range.from, endDate: range.to, dimensions: [by === "query" ? "page" : "query"], rowLimit: 10,
+        dimensionFilterGroups: [{ filters: [{ dimension: by, operator: "equals", expression: value }] }],
+      }),
+    });
+    return (data.rows ?? []).map((r) => ({ name: r.keys?.[0] ?? "", clicks: r.clicks ?? 0, shown: r.impressions ?? 0, position: r.position ?? 0 }));
+  } catch (e) {
+    throw e instanceof BadInput ? e : new BadInput(problem(e));
+  }
+}
 
 /** Clicks and times shown in Google Search for the client's website between two days, with the dates compared with, and the top searches and pages. */
 export async function searchReport(business: ReviewBusiness, range: { from: string; to: string; cfrom: string; cto: string }): Promise<SearchReport> {
@@ -97,9 +134,7 @@ export async function searchReport(business: ReviewBusiness, range: { from: stri
   try {
     const token = await googleAccessToken(refreshToken(connection));
     const signal = AbortSignal.timeout(30_000);
-    const listed = await googleRequest<{ siteEntry?: { siteUrl: string; permissionLevel?: string }[] }>(token, `${API}/sites`, signal);
-    report.sites = (listed.siteEntry ?? []).filter((s) => s.permissionLevel !== "siteUnverifiedUser").map((s) => s.siteUrl).sort();
-    report.site = report.sites.includes(connection.site) ? connection.site : report.sites.length === 1 ? report.sites[0] : "";
+    Object.assign(report, await sitesFor(business, connection, token, signal));
     if (!report.site) return report;
 
     const ask = (from: string, to: string, dimension?: "query" | "page") =>

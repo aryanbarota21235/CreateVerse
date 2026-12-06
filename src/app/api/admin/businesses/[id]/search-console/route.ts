@@ -1,5 +1,5 @@
 import { adminRoute, BadInput, body, str } from "@/lib/admin-api";
-import { chooseSearchSite, createSearchInvite, removeSearchConnection, searchReport } from "@/lib/reviews/search-console";
+import { chooseSearchSite, createSearchInvite, removeSearchConnection, searchBreakdown, searchReport } from "@/lib/reviews/search-console";
 import { getBusiness } from "@/lib/reviews/store";
 
 export const maxDuration = 60;
@@ -18,6 +18,9 @@ export async function GET(req: Request, context: Context) {
     const query = new URL(req.url).searchParams;
     const [from, to, cfrom, cto] = ["from", "to", "cfrom", "cto"].map((name) => query.get(name) ?? "");
     if (!DAY.test(from) || !DAY.test(to) || from > to) throw new BadInput("Pick both dates.");
+    // ?query=… gives the pages one search opened; ?page=… the searches that reached one page.
+    const [search, page] = [str(query.get("query"), 300), str(query.get("page"), 500)];
+    if (search || page) return { rows: await searchBreakdown(await client(context), { from, to }, search ? "query" : "page", search || page) };
     const compared = DAY.test(cfrom) && DAY.test(cto) && cfrom <= cto;
     return { search: await searchReport(await client(context), { from, to, cfrom: compared ? cfrom : "", cto: compared ? cto : "" }) };
   });
