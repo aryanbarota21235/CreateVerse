@@ -10,9 +10,10 @@ const policies = {
     sections: [
       ["Who provides the service", `${site.legalName} operates CreateVerse’s review QR and Google review reply service. Contact ${site.email} for questions or requests about your information.`],
       ["Google information we access", "When an owner or manager connects their Google account, CreateVerse uses the Business Profile permission to find locations that account can access. For the location selected during setup, CreateVerse uses the review rating, dates and reply status to find eligible reviews and submit approved replies. Template mode can complete these checks without fetching the review text."],
+      ["Google Search Console", "If you also allow it on the same Google screen, CreateVerse uses read-only Search Console access to show your website’s Google Search numbers (searches, clicks, top pages) in your CreateVerse reports. This access cannot change anything in Search Console or on your website, and you can untick it and still use the review features."],
       ["AI replies", "If you expressly approve AI replies, CreateVerse may send the review text, rating, business name, reply language and writing instructions to the AI provider used to generate your reply. Ask CreateVerse which provider is configured before enabling AI. You can use templates without sending review text to an AI provider."],
       ["Storage and removal", "CreateVerse stores the selected location, reply settings, recent check status and an encrypted Google authorization token. The reply service processes review text for the current check and keeps the public review and reply in Google. Ask CreateVerse to disconnect your account, or remove CreateVerse from your Google Account’s third-party connections. Contact us to request removal of your service data."],
-      ["Google data policy", "CreateVerse uses Google information to provide the review reply features described here, subject to the Google API Services User Data Policy, including its Limited Use requirements."],
+      ["Google data policy", "CreateVerse uses Google information to provide the review reply and reporting features described here, subject to the Google API Services User Data Policy, including its Limited Use requirements."],
     ],
   },
   terms: {
