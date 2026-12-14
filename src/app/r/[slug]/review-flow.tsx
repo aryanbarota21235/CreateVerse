@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Star, Shuffle, Check, PenLine, X } from "lucide-react";
 import { poppins } from "@/lib/reviews/look";
+import { INDIAN_CITIES } from "@/lib/reviews/cities";
 
 /*
  * The page a customer sees after scanning. One card, one question at a time:
@@ -393,7 +394,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
                 autoFocus
                 value={placeTyped}
                 maxLength={40}
-                autoComplete="address-level2"
+                autoComplete="off"
                 onChange={(e) => setPlaceTyped(e.target.value)}
                 placeholder="e.g. Kurukshetra"
                 className="h-12 min-w-0 flex-1 rounded-full bg-slate-100 px-4 text-[16px] text-slate-900 outline-none ring-[#0284C7] placeholder:text-slate-400 focus:bg-white focus:ring-2"
@@ -402,6 +403,23 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
                 {placeTyped.trim() ? "Next" : "Skip"}
               </button>
             </form>
+            {/* Cities starting with what they typed (then containing it); one tap picks it. */}
+            {(() => {
+              const q = placeTyped.trim().toLowerCase();
+              if (!q) return null;
+              const starts = INDIAN_CITIES.filter((c) => c.toLowerCase().startsWith(q));
+              const has = INDIAN_CITIES.filter((c) => !starts.includes(c) && c.toLowerCase().includes(q));
+              const hits = [...starts, ...has].filter((c) => c.toLowerCase() !== q).slice(0, 4);
+              return hits.length ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {hits.map((c) => (
+                    <button key={c} type="button" onClick={() => choosePlace(c)} className="h-10 rounded-full bg-slate-100 px-4 text-[14px] font-medium text-slate-800 hover:bg-slate-200">
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              ) : null;
+            })()}
           </div>
         </div>
       , document.body)}

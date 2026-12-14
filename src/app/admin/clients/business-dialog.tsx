@@ -26,6 +26,10 @@ export type BusinessForm = {
   planId: string;
 };
 
+const BRIEF_EXAMPLE =
+  "Reviews from people who listed or found a property on the site: easy to list, genuine calls, no fake leads, quick replies from the team.";
+const CHOICES_EXAMPLE = "Property broker, Buyer, Owner";
+
 const testUrl = (f: { placeId: string; reviewUrl: string }) => googleReviewUrl(f);
 
 export const formFrom = (b: Partial<ReviewBusiness>): BusinessForm => ({
@@ -176,6 +180,14 @@ export default function BusinessDialog({
   const allIndia = isAllIndia(f.city);
   // The picks as the server saves them (trimmed, single spaces, no repeats), each with its own note.
   const picks = [...new Set(f.services.split(",").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean))].slice(0, 20);
+  // Tab in an empty box puts its example in (a second Tab moves on as usual).
+  const tabFill = (example: string, apply: (v: string) => void) => (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === "Tab" && !e.shiftKey && !e.currentTarget.value.trim()) {
+      e.preventDefault();
+      apply(example);
+    }
+  };
+  const put = (k: "reviewBrief" | "services" | "pickQuestion") => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const setNote = (pick: string, v: string) => setF((p) => ({ ...p, serviceNotes: { ...p.serviceNotes, [pick]: v } }));
   const group = "rounded-2xl bg-white/70 p-4 ring-1 ring-[#102A43]/[0.06] sm:col-span-2";
   const groupTitle = "text-sm font-semibold text-[#102A43]";
@@ -235,7 +247,13 @@ export default function BusinessDialog({
 
         <div>
           <label className={LABEL} htmlFor="b-city">City</label>
-          <input id="b-city" value={allIndia ? "" : f.city} onChange={set("city")} disabled={allIndia} className={`${FIELD} disabled:bg-slate-50 disabled:text-slate-400`} placeholder={allIndia ? "Each customer types their own" : "Karnal"} />
+          {allIndia ? (
+            <p id="b-city" className="flex min-h-10 items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 text-[14px] text-slate-500">
+              Each customer types their own city
+            </p>
+          ) : (
+            <input id="b-city" value={f.city} onChange={set("city")} className={FIELD} placeholder="Karnal" />
+          )}
           <label className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-700">
             <input
               type="checkbox"
@@ -247,7 +265,7 @@ export default function BusinessDialog({
           </label>
           <p className={hint}>
             {allIndia
-              ? "After rating, the review page asks \"Which city are you from?\" and the reviews name that city (\"best property site in Kurukshetra\"). A customer who skips it gets \"in India\"."
+              ? "You type nothing here. After rating, the review page asks the customer \"Which city are you from?\" (with city names suggested as they type), and their reviews name that city: \"best property site in Kurukshetra\". Skipped: \"in India\"."
               : "Reviews name this city (\"best sweet shop in Karnal\"). Leave empty for no place at all."}
           </p>
         </div>
@@ -300,33 +318,60 @@ export default function BusinessDialog({
         </div>
         <div className={group}>
           <p className={groupTitle}>What the reviews say</p>
-          <label className={`${LABEL} mt-3`} htmlFor="b-brief">In your own words (optional)</label>
+          <label className={`${LABEL} mt-3`} htmlFor="b-brief">What should the reviews say? (optional)</label>
           <textarea
             id="b-brief"
             rows={3}
             maxLength={800}
             value={f.reviewBrief}
             onChange={set("reviewBrief")}
+            onKeyDown={tabFill(BRIEF_EXAMPLE, put("reviewBrief"))}
             className={`${FIELD} resize-y`}
-            placeholder="e.g. Reviews from people who listed or found a property on the site: easy to list, genuine calls, no fake leads, quick replies from the team."
+            placeholder={`${BRIEF_EXAMPLE}  (Tab to use this)`}
           />
           <p className={hint}>
-            Who writes the reviews and what they talk about, in any language. Every review follows it. Leave empty to use the usual topics for this type of business.
+            Press Tab in the empty box to start from the example, then change it. Who writes the reviews and what they talk about, in any language. Every review follows it. Leave empty to use the usual topics for this type of business.
             Low star reviews only take who the reviewer is from here, never the praise.
           </p>
 
-          <label className={`${LABEL} mt-4`} htmlFor="b-svc">Choices for the customer (comma separated, optional)</label>
-          <textarea id="b-svc" rows={2} value={f.services} onChange={set("services")} className={`${FIELD} resize-none`} placeholder="e.g. New car, Used car, Car loan  ·  or  Property broker, Buyer, Owner" />
+          <label className={`${LABEL} mt-4`} htmlFor="b-svc">Buttons the customer taps after rating (comma separated, optional)</label>
+          <textarea
+            id="b-svc"
+            rows={2}
+            value={f.services}
+            onChange={set("services")}
+            onKeyDown={tabFill(CHOICES_EXAMPLE, put("services"))}
+            className={`${FIELD} resize-none`}
+            placeholder={`${CHOICES_EXAMPLE}  (Tab to use this)  ·  or  New car, Used car, Car loan`}
+          />
           <p className={hint}>
-            After rating, the customer taps one, and their reviews are about that. Leave empty to use the saved list for this type of business, if Categories has one. Up to 20.
+            Each one becomes a button on the review page. The customer taps one, and their reviews are about that. Leave empty to use the saved list for this type of business, if Categories has one. Up to 20.
           </p>
 
           {picks.length > 0 && <>
-            <label className={`${LABEL} mt-4`} htmlFor="b-ask">Question above the choices</label>
-            <input id="b-ask" value={f.pickQuestion} onChange={set("pickQuestion")} maxLength={80} className={FIELD} placeholder={DEFAULT_PICK_QUESTION} />
-            <p className={hint}>Empty asks &quot;{DEFAULT_PICK_QUESTION}&quot;. When the choices are kinds of people, ask something like &quot;You are a…&quot;.</p>
+            <label className={`${LABEL} mt-4`} htmlFor="b-ask">Heading above those buttons</label>
+            <input
+              id="b-ask"
+              value={f.pickQuestion}
+              onChange={set("pickQuestion")}
+              onKeyDown={tabFill("You are a…", put("pickQuestion"))}
+              maxLength={80}
+              className={FIELD}
+              placeholder={`${DEFAULT_PICK_QUESTION}  (or Tab for "You are a…")`}
+            />
+            <p className={hint}>Empty shows &quot;{DEFAULT_PICK_QUESTION}&quot;. When the buttons are kinds of people (broker, owner), use &quot;You are a…&quot;.</p>
 
-            <p className={`${LABEL} mt-4`}>What each choice&apos;s reviews say (optional)</p>
+            {/* What the customer sees, so the heading and buttons make sense together. */}
+            <div className="mt-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200" aria-label="Preview of the review page">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">On the review page</p>
+              <p className="mt-1 text-[15px] font-semibold text-slate-900">{f.pickQuestion.trim() || DEFAULT_PICK_QUESTION}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {picks.map((p) => <span key={p} className="rounded-full bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 ring-1 ring-slate-200">{p}</span>)}
+                <span className="rounded-full px-3 py-1.5 text-[13px] text-slate-500 ring-1 ring-slate-200">Something else</span>
+              </div>
+            </div>
+
+            <p className={`${LABEL} mt-4`}>Review for each button (optional)</p>
             <div className="grid gap-2">
               {picks.map((p) => (
                 <div key={p} className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:items-center sm:gap-3">
@@ -337,14 +382,14 @@ export default function BusinessDialog({
                     onChange={(e) => setNote(p, e.target.value)}
                     maxLength={400}
                     className={FIELD}
-                    placeholder={`What a ${p.toLowerCase()} would say. Empty: ${f.reviewBrief.trim() ? "the words above" : `"best ${p.toLowerCase()} in ${allIndia ? "India" : f.city || "Karnal"}"`}`}
+                    placeholder={f.reviewBrief.trim() ? "Empty: uses \"What should the reviews say?\"" : `Empty: "best ${p.toLowerCase()} in ${allIndia ? "your city" : f.city || "Karnal"}"`}
                   />
                 </div>
               ))}
             </div>
             <p className={hint}>
-              A customer who taps a choice gets reviews from its line here. The words above still fill in the rest, but only where they fit that choice,
-              so a broker&apos;s line and a buyer&apos;s line never mix.
+              What a customer who taps that button would say, e.g. for Property broker: &quot;Listed my properties, got genuine leads, my profit went up&quot;.
+              Their reviews follow this line; the box above only fills in what fits them, so a broker&apos;s and a buyer&apos;s reviews never mix.
             </p>
           </>}
         </div>
