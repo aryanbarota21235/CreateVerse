@@ -12,6 +12,8 @@ import { poppins } from "@/lib/reviews/look";
  * pinned to the bottom. Low ratings get honest wording; the button works for every rating.
  * When the business lists services, a sheet asks what the customer got done right after the
  * first star tap, and the suggestions are about that service.
+ * For a business that works all over India, a sheet first asks the customer's city, and the
+ * suggestions name it ("best property site in Kurukshetra").
  */
 
 const WORDS = ["", "Poor", "Below average", "Average", "Good", "Excellent"];
@@ -26,6 +28,10 @@ interface Props {
   languages: string[];
   /** Services the customer can pick ("SSD upgrade"); empty = no service step */
   services: string[];
+  /** The question above the picks; empty = "What did you get done?" */
+  question?: string;
+  /** All-India business: ask the customer's city first; drafts carry a {city} slot for it. */
+  askPlace?: boolean;
   /** Saved suggestions sent with the page, by language then star rating */
   pools: Record<string, Record<number, string[]>>;
 }
@@ -41,7 +47,15 @@ function pickFour(pool: string[]): string[] {
   return out;
 }
 
-export default function ReviewFlow({ slug, name, category, googleUrl, languages, services, pools }: Props) {
+export default function ReviewFlow({ slug, name, category, googleUrl, languages, services, question, askPlace, pools }: Props) {
+  const ask = question?.trim() || "What did you get done?";
+  // All-India business: null until the customer answers "Which city are you from?"; "" = skipped.
+  const [place, setPlace] = useState<string | null>(askPlace ? null : "");
+  const [askingPlace, setAskingPlace] = useState(false);
+  const [placeTyped, setPlaceTyped] = useState("");
+  // Set by the "Change" chip: after the city, ask the choice again too.
+  const changingBoth = useRef(false);
+  const fillPlace = (t: string, p = place ?? "") => t.replace(/\{city\}/gi, p.trim() || "India");
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [lang, setLang] = useState(languages[0] ?? "English");
@@ -66,7 +80,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  async function load(r: number, language = lang, svc = service ?? "") {
+  async function load(r: number, language = lang, svc = service ?? "", where = place ?? "") {
     const id = ++reqId.current;
     setError("");
     setPicked(null);
@@ -76,7 +90,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
     const saved = svc ? undefined : pools[language]?.[r];
     if (saved && saved.length) {
       setLoading(false);
-      setSuggestions(pickFour(saved));
+      setSuggestions(pickFour(saved).map((t) => fillPlace(t, where)));
       return;
     }
 
@@ -85,17 +99,32 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
       const res = await fetch("/api/reviews/suggest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug, rating: r, language, service: svc }),
+        body: JSON.stringify({ slug, rating: r, language, service: svc, place: where }),
       });
       const data = await res.json();
       if (id !== reqId.current) return;
       if (!res.ok) throw new Error(data.error || "Couldn't load suggestions. You can still write your own.");
-      setSuggestions(data.suggestions ?? []);
+      setSuggestions(((data.suggestions ?? []) as string[]).map((t) => fillPlace(t, where)));
     } catch (e) {
       if (id === reqId.current) setError(e instanceof Error ? e.message : "Couldn't load suggestions. You can still write your own.");
     } finally {
       if (id === reqId.current) setLoading(false);
     }
+  }
+
+  function choosePlace(p: string) {
+    // "kurukshetra" -> "Kurukshetra", as the server writes it into the review.
+    const clean = p.replace(/\s+/g, " ").trim().slice(0, 40).replace(/(^|\s)(\p{Ll})/gu, (_, sp: string, c: string) => sp + c.toUpperCase());
+    setPlace(clean);
+    setPlaceTyped(clean);
+    setAskingPlace(false);
+    // Next, what they came for (if not answered yet); else straight to the suggestions.
+    if (service === null || changingBoth.current) {
+      changingBoth.current = false;
+      return setAsking(true);
+    }
+    if (rating) load(rating, lang, service, clean);
+    setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   }
 
   function chooseService(svc: string) {
@@ -117,6 +146,11 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
         body: JSON.stringify({ slug, rating: r, type: "rated" }),
         keepalive: true,
       }).catch(() => {});
+    }
+    if (place === null) {
+      // All-India business: first ask where they're from, then what they came for.
+      setAskingPlace(true);
+      return;
     }
     if (service === null) {
       // First ask what they got done; suggestions load once they answer.
@@ -169,6 +203,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
         type: "copied",
         language: lang,
         service: service ?? "",
+        place: place ?? "",
         draft: picked !== null && picked >= 0 ? suggestions[picked] : undefined,
       }),
       keepalive: true,
@@ -237,16 +272,23 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
         </section>
 
         {/* Suggestions */}
-        {rating > 0 && service !== null && (
+        {rating > 0 && service !== null && place !== null && (
           <section ref={listRef} className="scroll-mt-4 border-t border-slate-100 px-4 pb-4 pt-5">
-            {services.length > 0 && (
+            {(services.length > 0 || askPlace) && (
+              // One line for both answers ("Buyer · Ambala City"). Change asks the city again (if
+              // asked at all), then the choice.
               <button
                 type="button"
-                onClick={() => setAsking(true)}
+                onClick={() => {
+                  if (askPlace) {
+                    changingBoth.current = services.length > 0;
+                    setAskingPlace(true);
+                  } else setAsking(true);
+                }}
                 className="mx-2 mb-3 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1.5 text-left text-[13px] text-[#0369A1]"
               >
-                <span className="truncate">
-                  About: <span className="font-semibold">{service || "General visit"}</span>
+                <span className="truncate font-semibold">
+                  {[services.length > 0 ? service || "General" : "", askPlace ? place || "India" : ""].filter(Boolean).join(" · ")}
                 </span>
                 <span className="shrink-0 font-semibold underline underline-offset-2">Change</span>
               </button>
@@ -313,6 +355,57 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
         <Image src="/logo.png" alt="CreateVerse" width={88} height={36} className="h-auto w-[88px] opacity-80" />
       </a>
 
+      {/* Which city are you from? (all-India businesses) */}
+      {askingPlace && mounted && createPortal(
+        <div className={`${poppins.className} fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center`} onClick={() => choosePlace(place ?? "")}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="place-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[25rem] rounded-t-[28px] bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-[28px] sm:pt-5"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden />
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="place-title" className="text-[18px] font-semibold tracking-[-0.01em] text-slate-900">Which city are you from?</h2>
+                <p className="mt-0.5 text-[13px] text-slate-500">We&apos;ll put it in your review.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => choosePlace(place ?? "")}
+                aria-label="Close"
+                className="-mr-1 flex size-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form
+              className="mt-4 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                choosePlace(placeTyped);
+              }}
+            >
+              <label htmlFor="place-own" className="sr-only">Your city</label>
+              <input
+                id="place-own"
+                autoFocus
+                value={placeTyped}
+                maxLength={40}
+                autoComplete="address-level2"
+                onChange={(e) => setPlaceTyped(e.target.value)}
+                placeholder="e.g. Kurukshetra"
+                className="h-12 min-w-0 flex-1 rounded-full bg-slate-100 px-4 text-[16px] text-slate-900 outline-none ring-[#0284C7] placeholder:text-slate-400 focus:bg-white focus:ring-2"
+              />
+              <button type="submit" className="h-12 shrink-0 rounded-full bg-slate-900 px-5 text-[14px] font-semibold text-white">
+                {placeTyped.trim() ? "Next" : "Skip"}
+              </button>
+            </form>
+          </div>
+        </div>
+      , document.body)}
+
       {/* What did you get done? */}
       {asking && mounted && createPortal(
         <div className={`${poppins.className} fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center`} onClick={() => chooseService(service ?? "")}>
@@ -326,8 +419,8 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden />
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="svc-title" className="text-[18px] font-semibold tracking-[-0.01em] text-slate-900">What did you get done?</h2>
-                <p className="mt-0.5 text-[13px] text-slate-500">We&apos;ll suggest a review about it.</p>
+                <h2 id="svc-title" className="text-[18px] font-semibold tracking-[-0.01em] text-slate-900">{ask}</h2>
+                <p className="mt-0.5 text-[13px] text-slate-500">{question?.trim() ? "We'll suggest a review that fits." : "We'll suggest a review about it."}</p>
               </div>
               <button
                 type="button"
@@ -361,7 +454,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
                   chooseService(typed.trim().slice(0, 40));
                 }}
               >
-                <label htmlFor="svc-own" className="sr-only">What did you get done?</label>
+                <label htmlFor="svc-own" className="sr-only">{ask}</label>
                 <input
                   id="svc-own"
                   autoFocus

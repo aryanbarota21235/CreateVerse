@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getBusinessBySlug, logEvent } from "@/lib/reviews/store";
-import { suggestReviews } from "@/lib/reviews/generate";
+import { cleanPlace, suggestReviews } from "@/lib/reviews/generate";
 import { hasReviewQr, isLive } from "@/lib/reviews/types";
 import { isAdmin } from "@/lib/admin-auth";
 
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Too many requests. Please try again in a few minutes." }, { status: 429 });
   }
 
-  let body: { slug?: unknown; rating?: unknown; first?: unknown; language?: unknown; service?: unknown };
+  let body: { slug?: unknown; rating?: unknown; first?: unknown; language?: unknown; service?: unknown; place?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -49,6 +49,7 @@ export async function POST(req: Request) {
     rating,
     typeof body.language === "string" ? body.language : undefined,
     typeof body.service === "string" ? body.service.slice(0, 80) : "",
+    cleanPlace(body.place),
   );
   return NextResponse.json({ suggestions });
 }

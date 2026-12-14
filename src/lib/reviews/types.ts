@@ -94,6 +94,18 @@ export interface ReviewBusiness {
    * separated; suggestions are then about that service. Empty = the category's list.
    */
   services: string;
+  /** The question above those picks on the review page; empty = "What did you get done?" */
+  pickQuestion: string;
+  /**
+   * What reviews from one pick should say, by pick name ({"Property broker": "listed my flats,
+   * got genuine buyer calls"}). Overrides `reviewBrief` for customers who choose that pick.
+   */
+  serviceNotes: Record<string, string>;
+  /**
+   * The team's own words on what the reviews should say and who writes them ("brokers who listed
+   * on the site: genuine leads, sold faster"). Empty = the category's usual topics.
+   */
+  reviewBrief: string;
   /** Languages customers can pick on the review page; the first is the default. */
   languages: string[];
   /** Google Place ID, used to build the write-review link */
@@ -274,6 +286,11 @@ export function googleReviewUrl(b: Pick<ReviewBusiness, "placeId" | "reviewUrl">
   if (b.reviewUrl) return b.reviewUrl;
   return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(b.placeId)}&source=g.page.m.ia._&laa=nmx-review-solicitation-ia2`;
 }
+
+/** City value for a business that works all over India (online): reviews say "in India". */
+export const ALL_INDIA = "India";
+export const isAllIndia = (city: string | undefined) => (city ?? "").trim().toLowerCase() === "india";
+export const DEFAULT_PICK_QUESTION = "What did you get done?";
 
 export function slugify(s: string): string {
   return s

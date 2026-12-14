@@ -1,7 +1,7 @@
 import { BadInput } from "@/lib/admin-api";
 import { whatItDoes } from "@/lib/categories";
 import type { PostChannel } from "./posts-types";
-import type { ReviewBusiness } from "./types";
+import { isAllIndia, type ReviewBusiness } from "./types";
 
 /*
  * AI-made pictures for posts, from Google's Gemini image models (the Interactions API).
@@ -54,7 +54,7 @@ export async function makePicture(business: ReviewBusiness, idea: string, channe
   if (!key) throw new BadInput("AI pictures aren't set up yet (GEMINI_API_KEY on the server). Choose a photo instead.");
   const what = await whatItDoes(business.category);
   const prompt = [
-    `A realistic photo for ${channel === "social" ? "an Instagram and Facebook" : "a Google Business Profile"} post by a business in ${business.city || "a town"}, India: ${what}.`,
+    `A realistic photo for ${channel === "social" ? "an Instagram and Facebook" : "a Google Business Profile"} post by a business ${!business.city || isAllIndia(business.city) ? "" : `in ${business.city}, `}in India: ${what}.`,
     idea ? `It shows: ${idea.slice(0, 300).replace(/[\s.!?]+$/, "")}.` : "It shows something typical of this kind of business, the way a customer would see it.",
     "Natural light, sharp, looks like a real photo taken at the business with a good phone camera.",
     "No text, letters, numbers, prices, logos, watermarks or borders anywhere in the picture. No recognisable real people, and no brand names.",

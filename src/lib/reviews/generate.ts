@@ -5,7 +5,7 @@ import { templateReviews } from "./templates";
 import { FAMILY_OF, libraryReviews } from "./library";
 import { librarySets } from "@/lib/review-library";
 import { getCategory, keywordsFor } from "@/lib/categories";
-import { hasReviewQr, type ReviewBusiness } from "./types";
+import { DEFAULT_PICK_QUESTION, hasReviewQr, isAllIndia, type ReviewBusiness } from "./types";
 
 /*
  * Review suggestions, saved per business, star rating and language ("pools").
@@ -79,14 +79,27 @@ export async function servicesFor(raw: ReviewBusiness): Promise<string[]> {
 
 const keywordList = (k: string) => k.split(",").map((x) => x.trim()).filter(Boolean);
 
-export function render(b: Pick<ReviewBusiness, "name" | "city" | "keyword" | "highlights">, text: string): string {
+/**
+ * The place a customer of an all-India client typed on the review page ("Kurukshetra"), cleaned
+ * to a short name. Empty when they skipped it.
+ */
+export function cleanPlace(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v.replace(/[^\p{L}\p{M} .'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  return t.replace(/(^|\s)(\p{Ll})/gu, (_, sp: string, c: string) => sp + c.toUpperCase());
+}
+
+/** For an all-India client, drafts keep a {city} slot that this fills (the customer's city, else "India"). */
+export const KEEP_CITY = "{city}";
+
+export function render(b: Pick<ReviewBusiness, "name" | "city" | "keyword" | "highlights">, text: string, place = ""): string {
   if (!text.includes("{")) return text;
   const things = b.highlights.split(",").map((h) => h.trim()).filter(Boolean);
   const kws = keywordList(b.keyword);
   const kw = kws[Math.floor(Math.random() * kws.length)] ?? "";
   const values: Record<string, string> = {
     name: b.name.trim(),
-    city: b.city.trim(),
+    city: isAllIndia(b.city) ? place || "India" : b.city.trim(),
     keyword: kw,
     kw,
     thing: things[Math.floor(Math.random() * things.length)] ?? "",
@@ -129,7 +142,7 @@ const STIFF = /\d|\b(reports?|metrics|onboarding|paperwork|invoice|KPIs?)\b|\b(a
 // Low ratings must not read as praise: drafts with these words are thrown away for 1 and 2 stars.
 const PRAISE = /\b(excellent|amazing|awesome|outstanding|fantastic|wonderful|superb|perfect|great|best|loved|lovely|highly recommend|recommend|top class|will (definitely )?(come|visit) again|badhiya|shandaar|lajawab|zabardast|kamaal)\b|बहुत अच्छ|बढ़िया|शानदार|लाजवाब|बेहतरीन|ज़बरदस्त|ਬਹੁਤ ਵਧੀਆ|ਸ਼ਾਨਦਾਰ/i;
 
-const SYSTEM = `You write Google review drafts for customers of a local business in India. A real customer picks one, may edit it, and posts it under their own name, so every draft must sound like that customer wrote it on their phone.
+const SYSTEM = `You write Google review drafts for customers of a business in India: a local shop or clinic, or a service people use online. A real customer picks one, may edit it, and posts it under their own name, so every draft must sound like that customer wrote it on their phone.
 
 How real reviews sound:
 - Plain, everyday words. Like telling a friend. Indian English is fine ("very nice", "got it done", "they replied fast").
@@ -140,6 +153,7 @@ How real reviews sound:
 
 - Focus on what the customer got out of it (see "What matters to customers" in the request). Most drafts should be about the first things listed there.
 - Keep it general enough that ANY real customer of this business could post it truthfully.
+- When the request has a brief from the business ("What these reviews should say"), follow it: it says who the reviewers are and what they talk about, and it comes before the usual topics.
 
 Never:
 - Numbers of any kind: no follower counts, percentages, prices, days, weeks, months, hours, minutes. Say "quickly", "soon", "a lot more" instead.
@@ -166,7 +180,9 @@ const languageNote = (l: string) => LANGUAGE_NOTE[l] ?? `${l}, in its usual scri
 function fingerprint(b: WithCategory) {
   // Bumped whenever the writing rules change, so saved pools are rewritten
   // ("v9": written by Gemini, per-service suggestions).
-  return createHash("sha1").update(["v9", b.name, b.category, b.highlights, b.keyword, b.city, b.catHint].join("|")).digest("hex").slice(0, 16);
+  // ("v10": the team's brief and per-pick notes, all-India clients).
+  const notes = JSON.stringify(Object.entries(b.serviceNotes ?? {}).sort());
+  return createHash("sha1").update(["v10", b.name, b.category, b.highlights, b.keyword, b.city, b.catHint, b.reviewBrief ?? "", notes, b.pickQuestion ?? ""].join("|")).digest("hex").slice(0, 16);
 }
 
 /**
@@ -176,8 +192,11 @@ function fingerprint(b: WithCategory) {
  */
 function seoLine(b: WithCategory, rating: number, service = ""): string | null {
   if (rating < 4) return null;
+  // A pick with its own note is who the customer is ("Property broker"), not a service to search
+  // for: the search wording then uses what the business is, like the general drafts.
+  if (service && noteFor(b, service)) service = "";
   if (service) {
-    const where = b.city.trim();
+    const where = whereOf(b);
     const share = rating === 5 ? "most of the drafts (about 8 out of 10)" : "about half of the drafts";
     const s = /^[A-Z][a-z]/.test(service) ? service[0].toLowerCase() + service.slice(1) : service;
     return [
@@ -188,7 +207,7 @@ function seoLine(b: WithCategory, rating: number, service = ""): string | null {
     ].join("\n");
   }
   const kws = keywordList(b.keyword);
-  const where = b.city.trim();
+  const where = whereOf(b);
   if (!where && !kws.length) return null;
   const what = kws.length ? kws.join(" / ") : `(a plain everyday name for this kind of business, like "sweet shop" or "dental clinic")`;
   const share = rating === 5 ? "most of the drafts (about 8 out of 10)" : "about half of the drafts";
@@ -202,6 +221,42 @@ function seoLine(b: WithCategory, rating: number, service = ""): string | null {
   ].join("\n");
 }
 
+/** The city the drafts name: an all-India client's drafts carry the {city} slot instead. */
+const whereOf = (b: Pick<ReviewBusiness, "city">) => (isAllIndia(b.city) ? KEEP_CITY : b.city.trim());
+
+/** The team's note for one pick, if it has one. */
+const noteFor = (b: Pick<ReviewBusiness, "serviceNotes">, service: string) => (service ? (b.serviceNotes?.[service] ?? "").trim() : "");
+
+/** The brief and pick lines of the request: who the reviewer is and what the reviews should say. */
+function briefLines(b: WithCategory, rating: number, service: string): (string | null)[] {
+  const brief = (b.reviewBrief ?? "").trim();
+  const note = noteFor(b, service);
+  const question = (b.pickQuestion ?? "").trim() || DEFAULT_PICK_QUESTION;
+  const low = rating <= 3;
+  const lowRule = low
+    ? `At ${rating} star${rating === 1 ? "" : "s"}, use it only for who the reviewer is and what they used. How it went follows the star rating, not the brief: no praise, no "good results".`
+    : null;
+  const out: (string | null)[] = [];
+  if (note) {
+    out.push(`On the review page the customer was asked "${question}" and picked "${service}".`);
+    out.push(`What reviews from a "${service}" should say (the business's own words, follow this): ${note}`);
+    if (brief) out.push(`General brief for all customers (use only what fits a "${service}"; where it talks about a different kind of customer, leave that out): ${brief}`);
+    if (lowRule) out.push(lowRule);
+    return out;
+  }
+  if (brief) out.push(`What these reviews should say (the business's own words, follow this): ${brief}`);
+  if (service) {
+    out.push(
+      question === DEFAULT_PICK_QUESTION
+        ? `The customer came for: ${service}. Every draft is about this ${service}: what the problem or need was and how it went (in general terms, no made-up details). Mention "${service}" or a natural way of saying it.`
+        : `On the review page the customer was asked "${question}" and picked "${service}". Every draft is written by that kind of customer, about what they used it for.`,
+    );
+    if (brief) out.push(`Use only the parts of the brief that fit this customer's pick.`);
+  }
+  if (brief && lowRule) out.push(lowRule);
+  return out;
+}
+
 async function writeDrafts(
   b: WithCategory,
   rating: number,
@@ -213,16 +268,16 @@ async function writeDrafts(
   const prompt = [
     `Business: ${b.name}`,
     `Category: ${b.category}`,
-    b.city ? `City: ${b.city}` : null,
+    isAllIndia(b.city)
+      ? `Area: all over India (the business works online). The customer's own city is not known yet: wherever a city goes, write exactly ${KEEP_CITY} (it is filled in with the city the customer types). Never name any real city.`
+      : b.city ? `City: ${b.city}` : null,
     b.catHint ? `What matters to customers, most important first: ${b.catHint}` : null,
     b.highlights
       ? rating <= 3
         ? `This business's main services (topics only, not things to praise at this rating): ${b.highlights}`
         : `This business is known for (mention some of these naturally): ${b.highlights}`
       : null,
-    service
-      ? `The customer came for: ${service}. Every draft is about this ${service}: what the problem or need was and how it went (in general terms, no made-up details). Mention "${service}" or a natural way of saying it.`
-      : null,
+    ...briefLines(b, rating, service),
     `Language: ${languageNote(language)}`,
     seoLine(b, rating, service),
     "",
@@ -260,20 +315,23 @@ async function writeDrafts(
       if (fresh(r) && !out.some((o) => textHash(o) === textHash(r))) out.push(r);
     }
   };
+  const opener = service && !noteFor(b, service);
+  // All-India clients: the backup writers put the {city} slot where a city goes.
+  const bb = isAllIndia(b.city) ? { ...b, city: KEEP_CITY } : b;
   if (language === "English") {
-    if (service) {
+    if (opener) {
       // About one service: general lines (the category's lines may name other repairs or dishes)
       // after a first sentence about the service, which carries the "best ..." wording.
-      const lib = libraryReviews({ ...b, keyword: "" }, rating, await librarySets("general"));
-      add(lib.map((r) => `${serviceOpener(service, rating, b.city)} ${r}`));
+      const lib = libraryReviews({ ...bb, keyword: "" }, rating, await librarySets("general"));
+      add(lib.map((r) => `${serviceOpener(service, rating, bb.city)} ${r}`));
     } else {
-      add(libraryReviews(b, rating, await librarySets(b.catLibrary || FAMILY_OF[b.category] || "general")));
+      add(libraryReviews(bb, rating, await librarySets(b.catLibrary || FAMILY_OF[b.category] || "general")));
     }
   }
   const fromLibrary = out.length;
   if (out.length < count) {
-    const t = templateReviews({ ...b, language }, rating, count * 2);
-    add(service && language === "English" ? t.map((r) => `${serviceOpener(service, rating, b.city)} ${r}`) : t);
+    const t = templateReviews({ ...bb, language }, rating, count * 2);
+    add(opener && language === "English" ? t.map((r) => `${serviceOpener(service, rating, bb.city)} ${r}`) : t);
   }
   return { reviews: out, source: fromLibrary >= out.length / 2 && fromLibrary > 0 ? "Library" : "Templates" };
 }
@@ -358,14 +416,14 @@ async function topUp(b: WithCategory, pool: SuggestionPool): Promise<SuggestionP
  * A customer copied `draft` to post on Google: never offer it again for this business, and top
  * the pool up when it runs low. Runs after the response (see /api/reviews/event).
  */
-export async function markUsed(raw: ReviewBusiness, rating: number, language: string, draft: string, service = ""): Promise<void> {
+export async function markUsed(raw: ReviewBusiness, rating: number, language: string, draft: string, service = "", place = ""): Promise<void> {
   const b = await withCategory(raw);
   const lang = b.languages.includes(language) ? language : b.languages[0];
   const pool = await findPool(b.id, rating, lang, b.serviceList.includes(service) ? service : "");
   if (!pool) return;
   const h = textHash(draft);
   const used = [...new Set([...(pool.used ?? []), h])].slice(-MAX_USED);
-  const reviews = pool.reviews.filter((r) => textHash(render(b, r)) !== h);
+  const reviews = pool.reviews.filter((r) => textHash(render(b, r, place)) !== h);
   const { id: _i, createdAt: _c, ...rest } = pool;
   void _i;
   void _c;
@@ -379,7 +437,7 @@ function cleanTyped(v: string): string {
 }
 
 /** SHOWN reviews for a customer in `language` (one of the business's), picked from the saved pool. */
-export async function suggestReviews(raw: ReviewBusiness, rating: number, language?: string, service = ""): Promise<string[]> {
+export async function suggestReviews(raw: ReviewBusiness, rating: number, language?: string, service = "", place = ""): Promise<string[]> {
   const b = await withCategory(raw);
   const lang = language && b.languages.includes(language) ? language : b.languages[0];
   // Something the customer typed ("Something else"): written fresh for them, not saved.
@@ -387,10 +445,10 @@ export async function suggestReviews(raw: ReviewBusiness, rating: number, langua
   if (typed) {
     const general = await findPool(b.id, rating, lang);
     const { reviews } = await writeDrafts(b, rating, lang, SHOWN + 2, new Set(general?.used ?? []), typed);
-    return pickShown(reviews.map((r) => render(b, r)));
+    return pickShown(reviews.map((r) => render(b, r, place)));
   }
   const pool = await poolFor(b, rating, lang, b.serviceList.includes(service) ? service : "");
-  return pickShown(pool.reviews.map((r) => render(b, r)));
+  return pickShown(pool.reviews.map((r) => render(b, r, place)));
 }
 
 /** A random SHOWN, preferring drafts that open differently so the four on screen don't look alike. */
@@ -415,7 +473,8 @@ export async function savedPools(raw: ReviewBusiness): Promise<Record<string, Re
   for (const p of await db.list<SuggestionPool>("suggestions", { businessId: b.id })) {
     const lang = p.language ?? "English";
     if (p.service || (!p.manual && p.fingerprint !== fp) || !b.languages.includes(lang) || !p.reviews.length) continue;
-    (out[lang] ??= {})[p.rating] = p.reviews.map((r) => render(b, r));
+    // All-India: the page fills the {city} slot with the city the customer types.
+    (out[lang] ??= {})[p.rating] = p.reviews.map((r) => render(b, r, KEEP_CITY));
   }
   return out;
 }

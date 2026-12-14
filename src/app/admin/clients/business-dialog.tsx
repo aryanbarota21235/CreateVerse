@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CARD, FIELD, LABEL, PRIMARY } from "@/lib/reviews/look";
-import { MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, hasReviewQr, slugify, type Plan, type ReviewBusiness, type Service } from "@/lib/reviews/types";
+import { ALL_INDIA, DEFAULT_PICK_QUESTION, MAX_LANGUAGES, REVIEW_LANGUAGES, googleReviewUrl, isAllIndia, hasReviewQr, slugify, type Plan, type ReviewBusiness, type Service } from "@/lib/reviews/types";
 import { Dialog, DialogButtons, Problem, useAction } from "../ui";
 import { ServicePlanPicker } from "./service-plan";
 
@@ -14,6 +14,9 @@ export type BusinessForm = {
   city: string;
   tagline: string;
   services: string;
+  pickQuestion: string;
+  serviceNotes: Record<string, string>;
+  reviewBrief: string;
   languages: string[];
   placeId: string;
   reviewUrl: string;
@@ -33,6 +36,9 @@ export const formFrom = (b: Partial<ReviewBusiness>): BusinessForm => ({
   city: b.city ?? "Karnal",
   tagline: b.tagline ?? "",
   services: b.services ?? "",
+  pickQuestion: b.pickQuestion ?? "",
+  serviceNotes: b.serviceNotes ?? {},
+  reviewBrief: b.reviewBrief ?? "",
   languages: b.languages?.length ? b.languages : ["English"],
   placeId: b.placeId ?? "",
   reviewUrl: b.reviewUrl ?? "",
@@ -142,7 +148,7 @@ export default function BusinessDialog({
     setOtherLang("");
   }
 
-  const set = (k: Exclude<keyof BusinessForm, "languages" | "sold" | "planId">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+  const set = (k: Exclude<keyof BusinessForm, "languages" | "sold" | "planId" | "serviceNotes">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const v = e.target.value;
     setF((p) => ({ ...p, [k]: v, ...(k === "name" && !slugTouched ? { slug: slugify(v) } : {}) }));
   };
@@ -167,6 +173,10 @@ export default function BusinessDialog({
   }
 
   const hint = "mt-1 text-xs text-slate-500";
+  const allIndia = isAllIndia(f.city);
+  // The picks as the server saves them (trimmed, single spaces, no repeats), each with its own note.
+  const picks = [...new Set(f.services.split(",").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean))].slice(0, 20);
+  const setNote = (pick: string, v: string) => setF((p) => ({ ...p, serviceNotes: { ...p.serviceNotes, [pick]: v } }));
   const group = "rounded-2xl bg-white/70 p-4 ring-1 ring-[#102A43]/[0.06] sm:col-span-2";
   const groupTitle = "text-sm font-semibold text-[#102A43]";
 
@@ -225,7 +235,21 @@ export default function BusinessDialog({
 
         <div>
           <label className={LABEL} htmlFor="b-city">City</label>
-          <input id="b-city" value={f.city} onChange={set("city")} className={FIELD} />
+          <input id="b-city" value={allIndia ? "" : f.city} onChange={set("city")} disabled={allIndia} className={`${FIELD} disabled:bg-slate-50 disabled:text-slate-400`} placeholder={allIndia ? "Each customer types their own" : "Karnal"} />
+          <label className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={allIndia}
+              onChange={(e) => setF((p) => ({ ...p, city: e.target.checked ? ALL_INDIA : "" }))}
+              className="h-4 w-4 accent-[#0b6fa4]"
+            />
+            No fixed city: ask each customer (all-India business)
+          </label>
+          <p className={hint}>
+            {allIndia
+              ? "After rating, the review page asks \"Which city are you from?\" and the reviews name that city (\"best property site in Kurukshetra\"). A customer who skips it gets \"in India\"."
+              : "Reviews name this city (\"best sweet shop in Karnal\"). Leave empty for no place at all."}
+          </p>
         </div>
         <div className="sm:col-span-2">
           <span className={LABEL}>{qrEnabled ? "Review languages" : "Default AI reply language"}</span>
@@ -274,12 +298,55 @@ export default function BusinessDialog({
           <input id="b-tag" value={f.tagline} onChange={set("tagline")} className={FIELD} placeholder="Optional. Leave empty to show nothing" maxLength={60} />
           <p className={hint}>For example &quot;Unisex Gym, Sector 12&quot; or &quot;Sweets &amp; Namkeen since 1985&quot;. Leave it empty and nothing shows.</p>
         </div>
-        <div className="sm:col-span-2">
-          <label className={LABEL} htmlFor="b-svc">Services customers pick from (comma separated)</label>
-          <textarea id="b-svc" rows={2} value={f.services} onChange={set("services")} className={`${FIELD} resize-none`} placeholder="e.g. New car, Used car, Car loan, Test drive" />
+        <div className={group}>
+          <p className={groupTitle}>What the reviews say</p>
+          <label className={`${LABEL} mt-3`} htmlFor="b-brief">In your own words (optional)</label>
+          <textarea
+            id="b-brief"
+            rows={3}
+            maxLength={800}
+            value={f.reviewBrief}
+            onChange={set("reviewBrief")}
+            className={`${FIELD} resize-y`}
+            placeholder="e.g. Reviews from people who listed or found a property on the site: easy to list, genuine calls, no fake leads, quick replies from the team."
+          />
           <p className={hint}>
-            After rating, the customer taps what they got done, and the reviews are about that (&quot;best {(f.services.split(",")[0] ?? "").trim().toLowerCase() || "[service]"} in {f.city || "Karnal"}&quot;). Leave empty to use the saved list for this type of business, if Categories has one. Up to 20.
+            Who writes the reviews and what they talk about, in any language. Every review follows it. Leave empty to use the usual topics for this type of business.
+            Low star reviews only take who the reviewer is from here, never the praise.
           </p>
+
+          <label className={`${LABEL} mt-4`} htmlFor="b-svc">Choices for the customer (comma separated, optional)</label>
+          <textarea id="b-svc" rows={2} value={f.services} onChange={set("services")} className={`${FIELD} resize-none`} placeholder="e.g. New car, Used car, Car loan  ·  or  Property broker, Buyer, Owner" />
+          <p className={hint}>
+            After rating, the customer taps one, and their reviews are about that. Leave empty to use the saved list for this type of business, if Categories has one. Up to 20.
+          </p>
+
+          {picks.length > 0 && <>
+            <label className={`${LABEL} mt-4`} htmlFor="b-ask">Question above the choices</label>
+            <input id="b-ask" value={f.pickQuestion} onChange={set("pickQuestion")} maxLength={80} className={FIELD} placeholder={DEFAULT_PICK_QUESTION} />
+            <p className={hint}>Empty asks &quot;{DEFAULT_PICK_QUESTION}&quot;. When the choices are kinds of people, ask something like &quot;You are a…&quot;.</p>
+
+            <p className={`${LABEL} mt-4`}>What each choice&apos;s reviews say (optional)</p>
+            <div className="grid gap-2">
+              {picks.map((p) => (
+                <div key={p} className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:items-center sm:gap-3">
+                  <label htmlFor={`b-note-${p}`} className="truncate text-sm font-medium text-slate-700" title={p}>{p}</label>
+                  <input
+                    id={`b-note-${p}`}
+                    value={f.serviceNotes[p] ?? ""}
+                    onChange={(e) => setNote(p, e.target.value)}
+                    maxLength={400}
+                    className={FIELD}
+                    placeholder={`What a ${p.toLowerCase()} would say. Empty: ${f.reviewBrief.trim() ? "the words above" : `"best ${p.toLowerCase()} in ${allIndia ? "India" : f.city || "Karnal"}"`}`}
+                  />
+                </div>
+              ))}
+            </div>
+            <p className={hint}>
+              A customer who taps a choice gets reviews from its line here. The words above still fill in the rest, but only where they fit that choice,
+              so a broker&apos;s line and a buyer&apos;s line never mix.
+            </p>
+          </>}
         </div>
 
         <div className={group}>

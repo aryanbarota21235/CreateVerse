@@ -89,6 +89,14 @@ export function parseBusiness(b: Record<string, unknown>, partial = false): Part
   }
   if (has("city")) v.city = str(b.city, 80);
   if (has("services")) v.services = cleanList(b.services, 600);
+  if (has("pickQuestion")) v.pickQuestion = str(b.pickQuestion, 80);
+  if (has("reviewBrief")) v.reviewBrief = str(b.reviewBrief, 800);
+  if (has("serviceNotes")) {
+    // Only notes for picks still in the list, each kept short.
+    const picks = (v.services ?? cleanList(b.services, 600)).split(",").map((x) => x.trim()).filter(Boolean);
+    const raw = b.serviceNotes && typeof b.serviceNotes === "object" ? (b.serviceNotes as Record<string, unknown>) : {};
+    v.serviceNotes = Object.fromEntries(picks.map((p) => [p, str(raw[p], 400)] as const).filter(([, n]) => n));
+  }
   if (has("tagline")) v.tagline = str(b.tagline, 60);
   if (has("placeId")) v.placeId = str(b.placeId, 200);
   if (has("reviewUrl")) {
