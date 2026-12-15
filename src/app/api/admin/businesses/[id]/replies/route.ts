@@ -1,6 +1,6 @@
 import { adminRoute, BadInput, body } from "@/lib/admin-api";
 import { replyProvider } from "@/lib/reviews/ai";
-import { configureReplies, replySettingsFor, runAutoReplies } from "@/lib/reviews/auto-replies";
+import { configureReplies, countUnreplied, replySettingsFor, runAutoReplies } from "@/lib/reviews/auto-replies";
 import { clientGoogleConfigured, getClientConnection, hasClientGoogleAccess } from "@/lib/reviews/google-connections";
 import { getBusiness } from "@/lib/reviews/store";
 import { hasReviewReplies, isPaidUp, usesGoogle } from "@/lib/reviews/types";
@@ -48,13 +48,16 @@ export async function PATCH(req: Request, context: Context) {
   });
 }
 
-export async function POST(_req: Request, context: Context) {
+/** Check for new reviews now; with {"older": "count"} only count reviews with no reply, with {"older": true} reply to a batch of them. */
+export async function POST(req: Request, context: Context) {
   return adminRoute(async () => {
     const business = await replyClient(context);
     if (!hasReviewReplies(business)) throw new BadInput("This client does not have Auto-replies.");
     if (!(await replySettingsFor(business)).enabled) throw new BadInput("Turn on auto-replies before running a check.");
     if (!isPaidUp(business)) throw new BadInput("Record a payment first. Auto-replies run only while the client is paid up.");
-    const result = await runAutoReplies(business);
+    const { older } = await body(req);
+    if (older === "count") return { count: await countUnreplied(business) };
+    const result = older === true ? await runAutoReplies(business, AbortSignal.timeout(50_000), { older: true }) : await runAutoReplies(business);
     return { result, settings: await replySettingsFor(business) };
   });
 }

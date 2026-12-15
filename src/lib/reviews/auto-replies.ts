@@ -172,10 +172,33 @@ async function writeAiReply(business: ReviewBusiness, settings: ReplySettings, r
   return result?.value.reply ?? null;
 }
 
-type RunResult = { posted: number; error?: string; skipped?: boolean; unpaid?: boolean };
+type RunResult = { posted: number; error?: string; skipped?: boolean; unpaid?: boolean; remaining?: number };
+
+/** How many of the listing's reviews have no reply yet, old ones included: shown before "Reply to older reviews". */
+export async function countUnreplied(business: ReviewBusiness, signal = AbortSignal.timeout(30_000)) {
+  const [current, connection] = await Promise.all([db.get<ReplySettings>(COLLECTION, business.id), getClientConnection(business)]);
+  const view = publicSettings(business, current, connection?.version);
+  if (!current || !view.enabled) throw new BadInput("Turn on auto-replies first.");
+  const accessToken = await googleAccessToken(refreshTokenFor(connection));
+  let unreplied = 0;
+  let total = 0;
+  let pageToken = "";
+  do {
+    const page = await listGoogleReviews(accessToken, current, signal, pageToken);
+    for (const review of page.reviews ?? []) {
+      total++;
+      if (eligibleRating(review, 0)) unreplied++;
+    }
+    pageToken = page.nextPageToken ?? "";
+  } while (pageToken);
+  return { unreplied, total };
+}
+
+/** Replies per press of "Reply to older reviews": an AI reply takes a few seconds, and one press must finish in time. */
+const OLDER_BATCH = { ai: 6, template: 20 } as const;
 
 /** The public review stays in Google. Only settings and the last run's status live in Supabase. */
-export async function runAutoReplies(business: ReviewBusiness, signal = AbortSignal.timeout(42_000)): Promise<RunResult> {
+export async function runAutoReplies(business: ReviewBusiness, signal = AbortSignal.timeout(42_000), { older = false } = {}): Promise<RunResult> {
   const [current, connection] = await Promise.all([db.get<ReplySettings>(COLLECTION, business.id), getClientConnection(business)]);
   const view = publicSettings(business, current, connection?.version);
   if (!current?.enabledSince || !view.enabled || Date.parse(current.leaseUntil ?? "") > Date.now()) {
@@ -189,7 +212,11 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
   const lease = { ...settings, version: randomUUID(), leaseUntil: new Date(Date.now() + LEASE_MS).toISOString() };
   if (await db.saveGoogleReplySettings<ReplySettings>(id, lease, current.version) !== "saved") return { posted: 0, skipped: true };
 
-  const since = Math.max(Date.parse(current.enabledSince), Date.parse(current.checkedThrough ?? current.enabledSince) - OVERLAP_MS);
+  // The daily check answers only reviews written after auto-replies were turned on. "Reply to older
+  // reviews" (older) is the admin's one-off press for the ones before that, a batch at a time.
+  const since = older ? 0 : Math.max(Date.parse(current.enabledSince), Date.parse(current.checkedThrough ?? current.enabledSince) - OVERLAP_MS);
+  const limit = older ? OLDER_BATCH[current.mode === "ai" ? "ai" : "template"] : Infinity;
+  let remaining = 0;
   let posted = 0;
   let failure: string | null = null;
   let pageToken = "";
@@ -203,6 +230,7 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
       const reviews = page.reviews ?? [];
       for (const review of reviews) {
         if (!eligibleRating(review, since)) continue;
+        if (posted >= limit) { remaining++; continue; }
         signal.throwIfAborted();
         const fresh = await getGoogleReview(accessToken, current, review.reviewId, signal, true).catch((e: unknown) => {
           if (e instanceof GoogleRequestError && e.status === 404) return null;
@@ -234,21 +262,22 @@ export async function runAutoReplies(business: ReviewBusiness, signal = AbortSig
         await logReply(business.id, fresh, rating, comment, aiReply ? "ai" : "template");
       }
       // Google orders by newest update first, so older pages cannot contain newly created reviews.
-      pageToken = reviews.some((review) => Date.parse(review.updateTime) < since) ? "" : page.nextPageToken ?? "";
+      pageToken = !older && reviews.some((review) => Date.parse(review.updateTime) < since) ? "" : page.nextPageToken ?? "";
     } while (pageToken);
   } catch (e) {
-    failure = signal.aborted ? "The check ran out of time. The next check will retry." : `${step}: ${e instanceof Error ? e.message : "Could not check Google reviews."}`;
+    failure = signal.aborted ? (older ? `Replied to ${posted} before time ran out. Press Reply to older reviews again for the rest.` : "The check ran out of time. The next check will retry.") : `${step}: ${e instanceof Error ? e.message : "Could not check Google reviews."}`;
   } finally {
     await writeSettings({
       ...settings,
-      checkedThrough: failure ? settings.checkedThrough : started,
+      // The older-reviews press leaves the daily check's place alone.
+      checkedThrough: failure || older ? settings.checkedThrough : started,
       leaseUntil: null,
       lastCheckAt: new Date().toISOString(),
       lastPosted: posted,
       lastError: failure,
     }, id, lease.version);
   }
-  return { posted, ...(failure ? { error: failure } : {}) };
+  return { posted, ...(failure ? { error: failure } : {}), ...(older ? { remaining } : {}) };
 }
 
 export async function enrolledReplyChecks(businesses: ReviewBusiness[]) {
