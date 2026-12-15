@@ -111,7 +111,10 @@ export async function askJson<T>(
       const id = `${p.name}:${model}`;
       const left = deadline ? deadline - Date.now() : Infinity;
       if (left < 3_000) return null;
-      if (missing.has(id) || (restingUntil.get(id) ?? 0) > Date.now()) continue;
+      if (missing.has(id) || (restingUntil.get(id) ?? 0) > Date.now()) {
+        reply?.onProblem?.(missing.has(id) ? "The AI service answered HTTP 404 (no such model: check REPLY_AI_MODEL)." : "The AI's limit is used up for a few minutes.");
+        continue;
+      }
       try {
         const payload: Record<string, unknown> = {
           model,
