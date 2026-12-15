@@ -21,6 +21,30 @@ const WORDS = ["", "Poor", "Below average", "Average", "Good", "Excellent"];
 const WORD_COLOR = ["", "text-rose-600", "text-orange-600", "text-amber-600", "text-lime-700", "text-emerald-700"];
 const WRITE_OWN = -1;
 
+/**
+ * The part of the screen the keyboard leaves visible. On phones the keyboard covers the bottom
+ * of the page without moving fixed sheets, so a sheet pinned to the bottom would sit under it.
+ * The sheets use this box instead of the whole window, so they ride up above the keyboard.
+ */
+function useVisibleArea(on: boolean) {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!on || !vv) return setArea(null);
+    const update = () => setArea({ top: vv.offsetTop, height: vv.height });
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [on]);
+  // Inline style for a sheet's backdrop: exactly over the visible part of the screen.
+  return area ? { top: area.top, height: area.height, bottom: "auto" } : undefined;
+}
+const LOAD_FAILED = "Suggestions didn't load (slow connection). Try again, or write your own below.";
+
 interface Props {
   slug: string;
   name: string;
@@ -69,6 +93,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
   // null until the customer answers "What did you get done?"; "" = something else / general.
   const [service, setService] = useState<string | null>(services.length ? null : "");
   const [asking, setAsking] = useState(false);
+  const sheetArea = useVisibleArea(askingPlace || asking);
   // "Something else": the customer types what they got done.
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
@@ -96,18 +121,29 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
     }
 
     setLoading(true);
-    try {
+    // A dropped connection or a server that timed out (no JSON back) is tried once more by itself;
+    // a clear answer from the server ("Too many requests") is shown as it is.
+    const ask = async () => {
       const res = await fetch("/api/reviews/suggest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ slug, rating: r, language, service: svc, place: where }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as { suggestions?: string[]; error?: string } | null;
+      if (data?.error && res.status < 500) return { said: data.error };
+      if (!res.ok || !data) throw new Error("no answer");
+      return { list: data.suggestions ?? [] };
+    };
+    try {
+      const out = await ask().catch(() => new Promise((ok) => setTimeout(ok, 800)).then(ask));
       if (id !== reqId.current) return;
-      if (!res.ok) throw new Error(data.error || "Couldn't load suggestions. You can still write your own.");
-      setSuggestions(((data.suggestions ?? []) as string[]).map((t) => fillPlace(t, where)));
-    } catch (e) {
-      if (id === reqId.current) setError(e instanceof Error ? e.message : "Couldn't load suggestions. You can still write your own.");
+      if ("said" in out) setError(out.said ?? "");
+      else setSuggestions(out.list.map((t) => fillPlace(t, where)));
+    } catch {
+      if (id === reqId.current) {
+        setSuggestions([]);
+        setError(LOAD_FAILED);
+      }
     } finally {
       if (id === reqId.current) setLoading(false);
     }
@@ -316,7 +352,14 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
                   </div>
                 ))}
 
-              {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-[13px] text-rose-700">{error}</p>}
+              {error && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-rose-50 px-4 py-3 text-[13px] text-rose-700">
+                  <p>{error}</p>
+                  <button type="button" onClick={() => load(rating, lang, service ?? "")} className="shrink-0 rounded-full bg-white px-3 py-1.5 font-semibold text-rose-700 ring-1 ring-rose-200">
+                    Try again
+                  </button>
+                </div>
+              )}
 
               {!loading &&
                 suggestions.map((s, i) =>
@@ -358,7 +401,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
 
       {/* Which city are you from? (all-India businesses) */}
       {askingPlace && mounted && createPortal(
-        <div className={`${poppins.className} fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center`} onClick={() => choosePlace(place ?? "")}>
+        <div className={`${poppins.className} fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center`} style={sheetArea} onClick={() => choosePlace(place ?? "")}>
           <div
             role="dialog"
             aria-modal="true"
@@ -426,13 +469,13 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
 
       {/* What did you get done? */}
       {asking && mounted && createPortal(
-        <div className={`${poppins.className} fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center`} onClick={() => chooseService(service ?? "")}>
+        <div className={`${poppins.className} fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center`} style={sheetArea} onClick={() => chooseService(service ?? "")}>
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="svc-title"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85dvh] w-full max-w-[25rem] overflow-y-auto rounded-t-[28px] bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-[28px] sm:pt-5"
+            className="max-h-[85%] w-full max-w-[25rem] overflow-y-auto rounded-t-[28px] bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-[28px] sm:pt-5"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden />
             <div className="flex items-start justify-between gap-3">
@@ -479,7 +522,7 @@ export default function ReviewFlow({ slug, name, category, googleUrl, languages,
                   value={typed}
                   maxLength={40}
                   onChange={(e) => setTyped(e.target.value)}
-                  placeholder="e.g. Hinge repair"
+                  placeholder={question?.trim() ? "Type your own" : "e.g. Hinge repair"}
                   className="h-12 min-w-0 flex-1 rounded-full bg-slate-100 px-4 text-[16px] text-slate-900 outline-none ring-[#0284C7] placeholder:text-slate-400 focus:bg-white focus:ring-2"
                 />
                 <button type="submit" className="h-12 shrink-0 rounded-full bg-slate-900 px-5 text-[14px] font-semibold text-white">

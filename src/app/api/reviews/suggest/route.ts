@@ -4,6 +4,10 @@ import { cleanPlace, suggestReviews } from "@/lib/reviews/generate";
 import { hasReviewQr, isLive } from "@/lib/reviews/types";
 import { isAdmin } from "@/lib/admin-auth";
 
+// A first scan may wait for the AI to write the drafts (capped at about 20 seconds in
+// generate.ts); this leaves room for that and the backup reviews.
+export const maxDuration = 60;
+
 // Basic per-IP limit so a public QR page can't be used to burn AI credits.
 const hits = new Map<string, { count: number; reset: number }>();
 const LIMIT = 20;

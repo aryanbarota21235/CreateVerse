@@ -387,6 +387,16 @@ export default function BusinessDialog({
                 </div>
               ))}
             </div>
+            {(() => {
+              // A button with no line is guessed from its name alone ("Property broker" read as
+              // someone who used a broker), so say which ones still need one.
+              const missing = picks.filter((p) => !(f.serviceNotes[p] ?? "").trim());
+              return missing.length > 0 ? (
+                <p className="mt-2 text-xs font-medium text-amber-700">
+                  {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no line yet: {missing.length === 1 ? "its" : "their"} reviews are guessed from the button&apos;s name alone, and can come out from the wrong side.
+                </p>
+              ) : null;
+            })()}
             <p className={hint}>
               What a customer who taps that button would say, e.g. for Property broker: &quot;Listed my properties, got genuine leads, my profit went up&quot;.
               Their reviews follow this line; the box above only fills in what fits them, so a broker&apos;s and a buyer&apos;s reviews never mix.

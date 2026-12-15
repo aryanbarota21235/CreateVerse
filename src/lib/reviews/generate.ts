@@ -25,6 +25,8 @@ const SHOWN = 4;
 const LOW = 6;
 const MAX_USED = 1000;
 const RETRY_FALLBACK_POOL_MS = 30 * 60_000;
+/** Longest the AI may take for one set of drafts before the backup reviews are used. */
+const AI_BUDGET_MS = 20_000;
 
 interface SuggestionPool {
   id: string;
@@ -180,9 +182,10 @@ const languageNote = (l: string) => LANGUAGE_NOTE[l] ?? `${l}, in its usual scri
 function fingerprint(b: WithCategory) {
   // Bumped whenever the writing rules change, so saved pools are rewritten
   // ("v9": written by Gemini, per-service suggestions).
-  // ("v10": the team's brief and per-pick notes, all-India clients).
+  // ("v10": the team's brief and per-pick notes, all-India clients; "v11": drafts keep the chosen
+  // language even when those notes are in English).
   const notes = JSON.stringify(Object.entries(b.serviceNotes ?? {}).sort());
-  return createHash("sha1").update(["v10", b.name, b.category, b.highlights, b.keyword, b.city, b.catHint, b.reviewBrief ?? "", notes, b.pickQuestion ?? ""].join("|")).digest("hex").slice(0, 16);
+  return createHash("sha1").update(["v11", b.name, b.category, b.highlights, b.keyword, b.city, b.catHint, b.reviewBrief ?? "", notes, b.pickQuestion ?? ""].join("|")).digest("hex").slice(0, 16);
 }
 
 /**
@@ -284,7 +287,10 @@ async function writeDrafts(
     `Star rating: ${rating} of 5 stars.`,
     `Tone: ${TONE[rating]}`,
     "",
-    `Write ${count} different ${rating}-star review drafts.`,
+    // The team's notes are usually in English: they say what to write about, not which language.
+    b.reviewBrief?.trim() || noteFor(b, service)
+      ? `Write ${count} different ${rating}-star review drafts, every one in ${languageNote(language)}. The business's notes above say what to talk about; don't copy their language or wording.`
+      : `Write ${count} different ${rating}-star review drafts.`,
   ]
     .filter((l) => l !== null)
     .join("\n");
@@ -295,12 +301,15 @@ async function writeDrafts(
   const keep = (r: string) => !STIFF.test(r) && (rating > 2 || !PRAISE.test(r)) && fresh(r);
   const good: string[] = [];
   let provider = "";
-  for (let attempt = 0; attempt < 2 && good.length < Math.min(SHOWN, count); attempt++) {
+  // A customer is waiting on the page: when the AI is slow or busy, stop after AI_BUDGET_MS and use
+  // the backup reviews, well before the hosting cuts the request off (which shows "failed").
+  const deadline = Date.now() + AI_BUDGET_MS;
+  for (let attempt = 0; attempt < 2 && good.length < Math.min(SHOWN, count) && deadline - Date.now() > 5_000; attempt++) {
     const ai = await askJson(SYSTEM, prompt, (v) => {
       const list = (v as { reviews?: unknown })?.reviews;
       if (!Array.isArray(list)) return null;
       return list.filter((r): r is string => typeof r === "string").map((r) => r.trim()).filter((r) => r.length > 10 && r.length < 500);
-    });
+    }, undefined, deadline);
     if (!ai) break;
     provider = ai.provider;
     for (const r of ai.value) if (keep(r) && !good.some((g) => textHash(g) === textHash(r))) good.push(r);
@@ -315,7 +324,9 @@ async function writeDrafts(
       if (fresh(r) && !out.some((o) => textHash(o) === textHash(r))) out.push(r);
     }
   };
-  const opener = service && !noteFor(b, service);
+  // "Got my SSD upgrade done here" fits services, not kinds of people ("Property broker"): no opener
+  // when the pick has its own line or the team asks their own question ("You are a…").
+  const opener = service && !noteFor(b, service) && !(b.pickQuestion ?? "").trim();
   // All-India clients: the backup writers put the {city} slot where a city goes.
   const bb = isAllIndia(b.city) ? { ...b, city: KEEP_CITY } : b;
   if (language === "English") {

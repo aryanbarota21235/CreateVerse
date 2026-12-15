@@ -102,11 +102,15 @@ export async function askJson<T>(
   user: string,
   accept: (v: unknown) => T | null,
   reply?: { provider: Provider; signal: AbortSignal },
+  /** Give up (return null) once this time (ms since epoch) is near, so a caller can fall back in time. */
+  deadline?: number,
 ): Promise<{ value: T; provider: string } | null> {
   for (const p of reply ? [reply.provider] : providers()) {
     const models = typeof p.models === "function" ? await p.models() : p.models;
     for (const model of models) {
       const id = `${p.name}:${model}`;
+      const left = deadline ? deadline - Date.now() : Infinity;
+      if (left < 3_000) return null;
       if (missing.has(id) || (restingUntil.get(id) ?? 0) > Date.now()) continue;
       try {
         const payload: Record<string, unknown> = {
@@ -133,7 +137,7 @@ export async function askJson<T>(
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.key}` },
             body: JSON.stringify(body),
-            signal: reply ? AbortSignal.any([reply.signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(15_000),
+            signal: reply ? AbortSignal.any([reply.signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(Math.min(15_000, left)),
           });
         let res = await call(payload);
         if (res.status === 400 && "reasoning_effort" in payload) {
