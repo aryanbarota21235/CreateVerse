@@ -55,6 +55,10 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
   const [invite, setInvite] = useState("");
   // Older reviews (written before auto-replies were turned on): null until counted.
   const [older, setOlder] = useState<{ unreplied: number; total: number } | null>(null);
+  // "Try the AI": a sample review and what the AI would post for it (never posted).
+  const [sample, setSample] = useState("Listed my clients' flats here and got genuine buyer calls within a week. Very happy.");
+  const [sampleStars, setSampleStars] = useState(5);
+  const [tried, setTried] = useState<{ reply: string; ai: boolean; problem?: string } | null>(null);
   const [reload, setReload] = useState(0);
   const { run, busy, error } = useAction();
   const router = useRouter();
@@ -170,6 +174,12 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
     setSetup((previous) => previous && { ...previous, settings });
     setDraft(settings);
     if (!result.error) setNote(result.skipped ? "A check is already running or the settings changed. Try again in a minute." : `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.`);
+  }
+
+  async function trySample() {
+    setTried(null);
+    const data = await run(url, "POST", { sample, stars: sampleStars, tone: draft?.tone ?? "" });
+    if (data) setTried(data.sample as { reply: string; ai: boolean; problem?: string });
   }
 
   async function countOlder() {
@@ -382,6 +392,25 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
         {dirty && <button type="button" className={PLAIN} disabled={busy} onClick={() => { setDraft(saved); setConfirmed(false); setNote(""); }}>Discard changes</button>}
         <button className={PRIMARY} disabled={busy || !dirty || (needsApproval && !confirmed) || aiBlocked}>{busy ? "Saving…" : connectionOnly ? "Save listing" : "Save reply settings"}</button>
       </div>
+      {!connectionOnly && draft.mode === "ai" && setup.aiConfigured && (
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
+          <p className="font-semibold text-slate-900">Try the AI</p>
+          <p className="mt-1 text-xs text-slate-500">Type a review and see the reply the AI would post, with the instructions above. Nothing goes to Google.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <select aria-label="Stars" className={`${FIELD} w-auto`} value={sampleStars} onChange={(e) => setSampleStars(Number(e.target.value))}>
+              {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} ★</option>)}
+            </select>
+            <textarea aria-label="Sample review" rows={2} className={`${FIELD} min-w-0 flex-1`} value={sample} onChange={(e) => setSample(e.target.value)} />
+          </div>
+          <button type="button" className={`${OUTLINE} mt-2`} disabled={busy || !sample.trim()} onClick={trySample}>{busy ? "Writing…" : "Write a sample reply"}</button>
+          {tried && (
+            <div className="mt-2 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+              <p className={`text-xs font-semibold ${tried.ai ? "text-emerald-800" : "text-amber-800"}`}>{tried.ai ? "Written by the AI" : `Backup reply would be used. ${tried.problem ?? ""}`}</p>
+              <p className="mt-1 whitespace-pre-line text-slate-800">{tried.reply.replace(/\{name\}/g, "Rohit")}</p>
+            </div>
+          )}
+        </div>
+      )}
       {!connectionOnly && saved.enabled && setup.paidUp && !dirty && (
         <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
           <p className="font-semibold text-slate-900">Older reviews</p>

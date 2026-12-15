@@ -101,7 +101,7 @@ export async function askJson<T>(
   system: string,
   user: string,
   accept: (v: unknown) => T | null,
-  reply?: { provider: Provider; signal: AbortSignal },
+  reply?: { provider: Provider; signal: AbortSignal; onProblem?: (problem: string) => void },
   /** Give up (return null) once this time (ms since epoch) is near, so a caller can fall back in time. */
   deadline?: number,
 ): Promise<{ value: T; provider: string } | null> {
@@ -116,8 +116,10 @@ export async function askJson<T>(
         const payload: Record<string, unknown> = {
           model,
           temperature: 0.8,
-          // Room for ten detailed drafts plus a little thinking; caps a runaway reply.
-          max_tokens: reply ? 800 : 4000,
+          // Room for ten detailed drafts plus a little thinking; caps a runaway reply. A review reply
+          // needs room too: Gemini's thinking counts against this, and at 800 it used it all up, so
+          // the answer came back empty and every review got the backup reply.
+          max_tokens: reply ? 3000 : 4000,
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
@@ -130,7 +132,8 @@ export async function askJson<T>(
           payload.reasoning_effort = "low";
           payload.include_reasoning = false;
         } else if (/gemini/.test(model)) {
-          payload.reasoning_effort = "low";
+          // A short reply needs no thinking; Flash models can switch it off, Pro ones can't.
+          payload.reasoning_effort = reply && /flash/.test(model) ? "none" : "low";
         }
         const call = (body: Record<string, unknown>) =>
           fetch(p.url, {
@@ -152,6 +155,7 @@ export async function askJson<T>(
         if (!res.ok) {
           const body = (await res.text()).slice(0, 300);
           console.error(`[ai] ${id} HTTP ${res.status}${reply ? "" : `: ${body}`}`);
+          reply?.onProblem?.(`The AI service answered HTTP ${res.status}${res.status === 401 || res.status === 403 ? " (the API key was refused)" : res.status === 404 ? " (no such model: check REPLY_AI_MODEL)" : res.status === 429 ? " (limit used up)" : ""}.`);
           if (res.status === 404 || /model_not_found|does not exist|not found/i.test(body)) {
             missing.add(id);
             continue; // try the next model
@@ -165,7 +169,7 @@ export async function askJson<T>(
           break; // quota / auth / outage: try the next provider
         }
         const data = (await res.json()) as {
-          choices?: { message?: { content?: string } }[];
+          choices?: { message?: { content?: string }; finish_reason?: string }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
         };
         // One line per call in the Vercel logs, to keep an eye on token use.
@@ -173,8 +177,12 @@ export async function askJson<T>(
         const value = accept(parseJson(data.choices?.[0]?.message?.content ?? ""));
         if (value) return { value, provider: p.name };
         console.error(`[ai] ${id} returned unusable output`);
+        reply?.onProblem?.(data.choices?.[0]?.finish_reason === "length" ? "The AI ran out of room before finishing the reply." : "The AI's answer could not be used.");
       } catch (e) {
-        if (reply) console.error(`[ai] ${id} failed`);
+        if (reply) {
+          console.error(`[ai] ${id} failed`);
+          reply.onProblem?.(e instanceof Error && /no JSON/.test(e.message) ? "The AI sent back an empty or cut-off answer." : e instanceof Error && e.name.includes("Timeout") ? "The AI took too long to answer." : "The AI could not be reached.");
+        }
         else console.error(`[ai] ${id} failed:`, e instanceof Error ? e.message : e);
       }
     }
