@@ -181,6 +181,10 @@ export const serviceSeoKeywords: Record<string, string[]> = {
     "immigration marketing agency Punjab Haryana",
   ],
   "political-management": [
+    "political campaign agency in Punjab",
+    "political campaign management Punjab",
+    "election campaign agency Punjab",
+    "political campaign agency in Haryana",
     "political campaign management company India",
     "election digital war room agency",
     "political campaign strategy India",
@@ -309,10 +313,18 @@ export const serviceSeoKeywords: Record<string, string[]> = {
  * Full keyword list for a service page: the hand-written bank above plus
  * city variants, so every service page also targets "<service> in karnal".
  */
+// Services named "<X> Marketing" (content, social media, influencer, performance). Their pages
+// keep Karnal out of titles, H1 and keywords so they don't compete with the homepage for
+// "digital marketing (agency) in Karnal".
+export function isBroadMarketing(name: string): boolean {
+  return /marketing$/i.test(name.trim());
+}
+
 export function getServiceKeywords(service: Service): string[] {
   const base = serviceSeoKeywords[service.slug] ?? [];
   const name = (service.shortName ?? service.name).toLowerCase();
   const generic = [name, `${name} agency`, `${name} services`, `${name} company`];
+  if (isBroadMarketing(service.name)) return Array.from(new Set([...base, ...generic, `${name} agency india`]));
   const local = [
     `${name} agency in karnal`,
     `${name} company in karnal`,

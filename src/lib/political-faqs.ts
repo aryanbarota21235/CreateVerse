@@ -1,6 +1,14 @@
 // Political campaign FAQs — rendered on the page and emitted as FAQPage schema
 export const politicalFaqs = [
   {
+    q: "Do you run political campaigns in Punjab?",
+    a: "Yes. CreateVerse is a political campaign agency working in Punjab and Haryana. In Punjab we work with leaders such as Kewal Singh Dhillon (BJP President, Punjab) and Gurkirat Singh Kotli (former Cabinet Minister and MLA, Khanna), and we build campaigns for Vidhan Sabha, Lok Sabha, municipal and panchayat elections across Majha, Doaba and Malwa.",
+  },
+  {
+    q: "Can you make campaign content in Punjabi?",
+    a: "Yes. Reels, posters, speeches, WhatsApp updates and ads for Punjab campaigns are written in Punjabi (Gurmukhi) first, with Hindi and English versions where the constituency needs them. Content is made for the seat's own issues, not translated from another state's campaign.",
+  },
+  {
     q: "How fast can CreateVerse set up an active Digital War Room for our campaign?",
     a: "Our rapid-deployment operational war room can be set up within 72 hours. This includes social listening crawlers, encrypted team communication protocols, counter-narrative emergency workflows, and initial booth-level demographic mapping.",
   },

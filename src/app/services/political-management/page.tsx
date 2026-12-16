@@ -29,15 +29,15 @@ import PoliticalFaq from "./political-faq";
 import { serviceSeoKeywords, getPoliticalManagementJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Political Campaign Management Company in India",
+  title: "Political Campaign Agency in Punjab & Haryana",
   description:
-    "Political campaign management company in India: digital war rooms, booth-level voter targeting, narrative and rapid response for MPs, MLAs and candidates.",
+    "Political campaign agency for Punjab and Haryana: digital war rooms, Punjabi and Hindi content, booth-level targeting and rapid response for MLAs, MPs and candidates.",
   keywords: serviceSeoKeywords["political-management"],
   alternates: {
     canonical: "https://www.createverse.in/services/political-management",
   },
   openGraph: {
-    title: "Political Campaign Management — CreateVerse",
+    title: "Political Campaign Agency in Punjab & Haryana — CreateVerse",
     description:
       "Constituency intelligence, viral speech engines, and 24/7 rapid response operations engineered for decisive political mandates.",
     url: "https://www.createverse.in/services/political-management",
@@ -109,6 +109,42 @@ const capabilities = [
     title: "Real-Time Sentiment Intelligence & Polling",
     desc: "Continuous social listening and weekly digital pulse surveys across voter blocks. Delivers actionable weekly candidate briefings, speech talking points, and hyper-local grievance heatmaps.",
     tag: "Predictive Analytics",
+  },
+];
+
+// Facts only: seat counts are the states' fixed totals; leaders and roles come from src/lib/politicians.ts
+const stateCampaigns = [
+  {
+    state: "Punjab",
+    body:
+      "Punjab has 117 Vidhan Sabha seats and 13 Lok Sabha seats across Majha, Doaba and Malwa, and each region votes on different issues. For the 2027 Punjab Vidhan Sabha election and the panchayat and municipal polls around it, we build constituency plans in Punjabi, Hindi and English and run them day to day.",
+    points: [
+      "Punjabi (Gurmukhi) reels, posters, speeches and WhatsApp updates, not translated Hindi",
+      "Region-wise plans for Majha, Doaba and Malwa seats",
+      "Village and ward-level WhatsApp networks and volunteer groups",
+      "Meta and Google election ad verification and MCMC approvals",
+    ],
+    leaders: [
+      { name: "Kewal Singh Dhillon", href: "/clients/kewal-singh-dhillon", role: "BJP President, Punjab · Former MLA Barnala" },
+      { name: "Gurkirat Singh Kotli", href: "/clients/gurkirat-singh-kotli", role: "Former Cabinet Minister, Punjab · Former MLA Khanna" },
+    ],
+  },
+  {
+    state: "Haryana",
+    body:
+      "Haryana has 90 Vidhan Sabha seats and 10 Lok Sabha seats. Our office is in Karnal, so for Haryana campaigns the team is on the ground in the constituency, not only on calls, from Kaithal and Assandh to Karnal and Kurukshetra.",
+    points: [
+      "Hindi and Haryanvi content made for each constituency",
+      "Booth-level voter segments and supporter lists",
+      "Rapid response desk for local news, WhatsApp forwards and opposition handles",
+      "Rally, padyatra and jan sabha coverage edited the same day",
+    ],
+    leaders: [
+      { name: "Randeep Singh Surjewala", href: "/clients/randeep-singh-surjewala", role: "MP (Rajya Sabha) · General Secretary, INC" },
+      { name: "Aditya Surjewala", href: "/clients/aditya-surjewala", role: "MLA, Kaithal" },
+      { name: "Shamsher Singh Gogi", href: "/clients/shamsher-singh-gogi", role: "Ex-MLA, Assandh" },
+      { name: "Bhupinder Lather", href: "/clients/bhupinder-lather", role: "Political Leader, Karnal" },
+    ],
   },
 ];
 
@@ -301,6 +337,10 @@ export default function PoliticalManagementPage() {
             <h1 className="text-balance mt-4 sm:mt-6 max-w-4xl xl:max-w-3xl font-display text-3xl sm:text-5xl md:text-6xl lg:text-[68px] font-bold tracking-tight text-ink leading-[1.08]">
               Turning Voter Attention into{" "}
               <span className="text-accent">Electoral Mandates.</span>
+              {/* Keyword line inside the H1, same pattern as the other service pages */}
+              <span className="mt-2 block font-sans text-sm sm:text-lg lg:text-xl font-semibold tracking-normal text-ink/55">
+                Political campaign agency in Punjab, Haryana &amp; across India
+              </span>
             </h1>
 
             <p className="mt-3 sm:mt-6 max-w-3xl text-sm sm:text-xl font-bold leading-snug text-ink/90">
@@ -308,7 +348,7 @@ export default function PoliticalManagementPage() {
             </p>
 
             <p className="mt-2.5 sm:mt-4 max-w-3xl text-xs sm:text-base leading-relaxed text-ink/80 font-normal">
-              In modern elections, perception is reality. CreateVerse builds end-to-end digital acquisition and narrative apparatus for Members of Parliament, State MLAs, political parties, and ambitious candidates — connecting ground sentiment with surgical digital execution.
+              In modern elections, perception is reality. CreateVerse runs political campaigns in Punjab and Haryana from our Karnal office, building the digital, narrative and outreach machinery for Members of Parliament, State MLAs, political parties, and ambitious candidates — connecting ground sentiment with surgical digital execution.
             </p>
 
             <PoliticalHeroButtons />
@@ -370,6 +410,66 @@ export default function PoliticalManagementPage() {
               </StaggerItem>
             ))}
           </Stagger>
+        </div>
+      </section>
+
+      {/* 2b. Punjab & Haryana: the two states we campaign in, with the leaders we work for in each */}
+      <section id="punjab-haryana" className="relative bg-paper py-14 sm:py-20 lg:py-28">
+        <div className="container-site">
+          <Reveal>
+            <div className="max-w-3xl">
+              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.2em] text-accent mb-2">
+                Punjab · Haryana
+              </p>
+              <h2 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink">
+                Political campaigns in <span className="text-accent">Punjab</span> and Haryana
+              </h2>
+              <p className="mt-3 text-xs sm:text-base leading-relaxed text-ink/80 font-normal">
+                Our team works out of Karnal, a short drive from the Punjab border, and runs campaigns for leaders on
+                both sides of it. The playbook is the same in both states; the language, issues and voter blocks are
+                not, so every constituency gets its own plan.
+              </p>
+            </div>
+          </Reveal>
+
+          <div className="mt-8 sm:mt-12 grid gap-10 lg:grid-cols-2 lg:gap-14">
+            {stateCampaigns.map((st, idx) => (
+              <Reveal key={st.state} delay={idx * 0.08}>
+                <div className="border-t border-ink/10 pt-6">
+                  <h3 className="font-display text-xl sm:text-2xl font-bold text-ink">
+                    Political campaign agency in {st.state}
+                  </h3>
+                  <p className="mt-3 text-xs sm:text-base leading-relaxed text-ink/80 font-normal">{st.body}</p>
+                  <ul className="mt-4 space-y-2 text-xs sm:text-sm text-ink/80">
+                    {st.points.map((pt) => (
+                      <li key={pt} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-5 text-[11px] sm:text-xs font-bold uppercase tracking-[0.18em] text-ink/60">
+                    Leaders we work with in {st.state}
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-ink">
+                    {st.leaders.map((l) => (
+                      <li key={l.href}>
+                        <Link
+                          href={l.href}
+                          prefetch={true}
+                          className="inline-flex items-center gap-1.5 underline decoration-ink/20 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5 text-accent" />
+                          <span>{l.name}</span>
+                        </Link>
+                        <span className="block pl-5 text-[11px] font-normal text-stone-500">{l.role}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </section>
 

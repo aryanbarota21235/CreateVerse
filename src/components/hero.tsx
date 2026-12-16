@@ -70,7 +70,7 @@ export default function Hero() {
             <h1 className="font-display text-[36px] leading-[1.02] min-[400px]:text-[40px] sm:text-[50px] sm:leading-[1.0] lg:text-[52px] xl:text-[58px] 2xl:text-[64px] font-bold tracking-[-0.04em] text-ink">
               <span className="mb-4 sm:mb-7 inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 sm:px-4 sm:py-2 font-sans text-[12px] sm:text-[13px] font-medium leading-normal tracking-normal text-ink/75 shadow-xs ring-1 ring-black/[0.05]">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                <span>Best Digital Marketing Agency in Karnal, India</span>
+                <span>Digital Marketing Agency in Karnal, India</span>
               </span>
               <span className="block">
                 Turn digital attention into{" "}

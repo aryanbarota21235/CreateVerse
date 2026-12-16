@@ -65,7 +65,7 @@ export default function Footer() {
                     prefetch={true}
                     className="text-xs sm:text-sm text-stone-400 transition-colors hover:text-white"
                   >
-                    {s.name}
+                    {s.slug === "political-management" ? "Political Campaigns, Punjab & Haryana" : s.name}
                   </Link>
                 </li>
               ))}
@@ -170,6 +170,15 @@ export default function Footer() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  href="/learn-digital-marketing"
+                  prefetch={true}
+                  className="text-xs sm:text-sm text-stone-400 transition-colors hover:text-white"
+                >
+                  Learn Digital Marketing
+                </Link>
+              </li>
             </ul>
 
             <h3 className="mt-6 text-[11px] sm:text-xs font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-white">

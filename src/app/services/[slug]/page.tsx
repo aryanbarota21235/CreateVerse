@@ -24,7 +24,7 @@ import ServiceCta from "@/components/service-cta";
 import ServiceHeroButtons from "@/components/service-hero-buttons";
 import { PageArt, PageArtInline } from "@/components/page-art";
 import { caseStudies } from "@/components/case-studies";
-import { getServiceKeywords, getServiceJsonLd } from "@/lib/seo";
+import { getServiceKeywords, getServiceJsonLd, isBroadMarketing } from "@/lib/seo";
 import { site } from "@/lib/site";
 import { getLocationHref } from "@/lib/locations";
 
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = service.metaTitle ?? `${service.name} Agency in Karnal, India`;
   const description =
     service.metaDescription ??
-    `${service.name} by CreateVerse, a digital marketing agency in Karnal, Haryana. ${service.tagline} Serving businesses in Karnal, across Haryana and all of India. Call ${site.phone}.`;
+    `${service.name} by CreateVerse, Sector 35, Karnal. ${service.tagline} Serving businesses in Karnal, across Haryana and all of India. Call ${site.phone}.`;
 
   return {
     title,
@@ -90,9 +90,20 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
   if (!service) notFound();
 
   const Icon = iconMap[service.icon];
+  // "<X> Marketing" pages must not read as "marketing in Karnal": that is the homepage's query
+  // ("digital marketing agency in Karnal"), and Google kept ranking these pages for it instead.
+  const broadMarketing = isBroadMarketing(service.name);
   const metrics = getServiceMetrics(service.slug);
   const diagnosis = getServiceDiagnosis(service.slug, service.category);
-  const related = services.filter((s) => s.slug !== service.slug && s.priority).slice(0, 3);
+  // Next three services in the same category (wrapping round), topped up from priority services.
+  // Every service then gets links from its neighbours; the old "first three priority services"
+  // left ten service pages linked from only the homepage and /services.
+  const peers = services.filter((s) => s.category === service.category && s.slug !== "paid-social");
+  const at = peers.findIndex((s) => s.slug === service.slug);
+  const ring = [...peers.slice(at + 1), ...peers.slice(0, at)];
+  const related = [...ring, ...services.filter((s) => s.priority && s.slug !== "paid-social" && !peers.includes(s))]
+    .filter((s) => s.slug !== service.slug)
+    .slice(0, 3);
   const relatedCase = caseStudies.find((c) => c.slug === service.slug);
   const serviceJsonLd = getServiceJsonLd(service);
 
@@ -154,7 +165,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
               {service.name}
               {/* Local qualifier inside the H1 so every service page carries the city keyword */}
               <span className="mt-2 block font-sans text-sm sm:text-lg lg:text-xl font-semibold tracking-normal text-ink/55">
-                in Karnal, Haryana &amp; across India
+                {broadMarketing ? "for brands across India" : <>in Karnal, Haryana &amp; across India</>}
               </span>
             </h1>
 
@@ -477,35 +488,32 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
               Karnal · Haryana · India
             </span>
             <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold tracking-tight text-ink">
-              {service.shortName ?? service.name} in Karnal, Haryana
+              {broadMarketing ? "Run from our Karnal office" : `${service.shortName ?? service.name} in Karnal, Haryana`}
             </h2>
             <p className="mt-4 text-sm sm:text-base leading-relaxed text-ink/80 font-normal">
-              CreateVerse is a digital marketing agency headquartered at Sector 35, Karnal. Our{" "}
-              {(service.shortName ?? service.name).toLowerCase()} team sits in this office — strategists, media buyers,
+              Our {(service.shortName ?? service.name).toLowerCase()} team works from the CreateVerse office at Sector
+              35, Karnal — strategists, media buyers,
               designers and developers under one roof — so businesses in Karnal can meet us in person, and clients
               across Haryana, Punjab, Delhi NCR and the rest of India work with the same team over calls, WhatsApp and
               shared reporting dashboards.
             </p>
-            <p className="mt-3 text-sm sm:text-base leading-relaxed text-ink/80 font-normal">
-              Whether you are searching for a {(service.shortName ?? service.name).toLowerCase()} agency in Karnal or a
-              partner who can run it across multiple cities, you get the same thing: a clear plan, transparent
-              reporting, and work measured in enquiries and revenue — not likes.
-            </p>
+            {!broadMarketing && (
+              <p className="mt-3 text-sm sm:text-base leading-relaxed text-ink/80 font-normal">
+                Whether you are searching for a {(service.shortName ?? service.name).toLowerCase()} agency in Karnal or a
+                partner who can run it across multiple cities, you get the same thing: a clear plan, transparent
+                reporting, and work measured in enquiries and revenue — not likes.
+              </p>
+            )}
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link
-                href="/"
-                prefetch={true}
-                className="pressable inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs sm:text-sm font-bold text-white transition-all hover:-translate-y-0.5 hover:bg-accent"
-              >
-                <span>Digital marketing agency in Karnal</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              {/* No "Digital marketing agency in Karnal" link here: repeated on every service page it made
+                  Google rank a service page for that query. The footer link to the homepage carries it. */}
               <Link
                 href="/contact"
                 prefetch={true}
-                className="pressable inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-5 py-2.5 text-xs sm:text-sm font-bold text-ink transition-all hover:-translate-y-0.5 hover:border-accent hover:text-accent"
+                className="pressable inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs sm:text-sm font-bold text-white transition-all hover:-translate-y-0.5 hover:bg-accent"
               >
                 <span>Visit our Karnal office</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </Reveal>
@@ -520,11 +528,11 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
                     <Link
                       href={getLocationHref(city.slug)}
                       prefetch={true}
-                      title={`${service.shortName ?? service.name} agency in ${city.name}`}
+                      title={broadMarketing ? city.name : `${service.shortName ?? service.name} agency in ${city.name}`}
                       className="inline-flex items-center gap-1.5 underline decoration-ink/20 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent"
                     >
                       <ChevronRight className="h-3.5 w-3.5 text-accent" />
-                      <span>{service.shortName ?? service.name} in {city.name}</span>
+                      <span>{broadMarketing ? city.name : `${service.shortName ?? service.name} in ${city.name}`}</span>
                     </Link>
                   </li>
                 ))}

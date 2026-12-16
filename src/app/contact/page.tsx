@@ -9,7 +9,7 @@ import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import { InstagramIcon } from "@/components/social-icons";
 
 export const metadata: Metadata = {
-  title: "Contact — Digital Marketing Agency in Karnal",
+  title: "Contact CreateVerse — Sector 35, Karnal Office",
   description:
     "Talk directly with CreateVerse managing directors about performance marketing, real estate buyer pipelines, visa funnels, political war rooms, or custom web development. 2-hour response SLA.",
   keywords: [

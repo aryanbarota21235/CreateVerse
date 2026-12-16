@@ -47,7 +47,7 @@ export const locations: LocationData[] = [
     slug: "karnal",
     name: "Karnal",
     nameHindi: "करनाल",
-    headline: "Best Digital Marketing Agency in Karnal",
+    headline: "Digital Marketing Agency in Karnal",
     subheadline:
       "CreateVerse is the digital marketing agency and growth partner headquartered at Sector 35, Karnal. We deliver verified buyer leads, high-ROAS Google Ads, Meta Facebook & Instagram campaigns, Local SEO, and conversion web development for businesses across Karnal and Haryana.",
     metaTitle: "Digital Marketing Company in Karnal — SEO, Ads & Web",

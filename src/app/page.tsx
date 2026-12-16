@@ -12,7 +12,7 @@ import FinalCTA from "@/components/final-cta";
 import { siteKeywords, homeFaqs, getFaqJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Best Digital Marketing Agency in Karnal, India | CreateVerse",
+  title: "Digital Marketing Agency in Karnal, India | CreateVerse",
   description:
     "Digital marketing in Karnal that brings real leads: Google Ads, Meta Ads, SEO, websites and lead generation for businesses across India. Call +91 91746-91846.",
   keywords: siteKeywords,

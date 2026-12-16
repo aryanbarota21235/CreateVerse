@@ -32,7 +32,7 @@ const display = Inter_Tight({
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.createverse.in"),
   title: {
-    default: "Best Digital Marketing Agency in Karnal, India | CreateVerse",
+    default: "Digital Marketing Agency in Karnal, India | CreateVerse",
     template: "%s | CreateVerse",
   },
   description:
