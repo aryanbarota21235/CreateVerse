@@ -70,7 +70,7 @@ export default function LocationsHubPage() {
               </span>
 
               <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-ink leading-[1.15]">
-                Best Digital Marketing Agency Across Haryana & North India
+                Digital Marketing Agency Across Haryana & North India
               </h1>
 
               <p className="mt-4 sm:mt-6 text-sm sm:text-lg leading-relaxed text-stone-600 font-normal">

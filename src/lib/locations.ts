@@ -186,12 +186,12 @@ export const locations: LocationData[] = [
     slug: "panipat",
     name: "Panipat",
     nameHindi: "पानीपत",
-    headline: "Best Digital Marketing Agency in Panipat",
+    headline: "Digital Marketing Agency in Panipat",
     subheadline:
       "CreateVerse is the premier digital marketing agency and growth partner in Panipat. We engineer high-ROAS Google Ads, Meta Facebook & Instagram campaigns, B2B lead generation, Local SEO, and custom website development for businesses, exporters, and developers across Panipat and Haryana.",
-    metaTitle: "Best Digital Marketing Agency in Panipat",
+    metaTitle: "Digital Marketing Agency in Panipat",
     metaDescription:
-      "Looking for the best digital marketing agency in Panipat? CreateVerse delivers top-ranked Google Ads, Meta ads, SEO, B2B lead generation, and website development in Panipat.",
+      "Looking for a digital marketing agency in Panipat? CreateVerse delivers top-ranked Google Ads, Meta ads, SEO, B2B lead generation, and website development in Panipat.",
     geo: {
       latitude: 29.3909,
       longitude: 76.9635,
@@ -318,12 +318,12 @@ export const locations: LocationData[] = [
     slug: "kurukshetra",
     name: "Kurukshetra",
     nameHindi: "कुरुक्षेत्र",
-    headline: "Best Digital Marketing Agency in Kurukshetra",
+    headline: "Digital Marketing Agency in Kurukshetra",
     subheadline:
       "CreateVerse is the leading digital marketing agency in Kurukshetra. We engineer high-ROAS Google Ads, Meta Ads, study visa & student enrollment lead funnels, Local SEO, and conversion web development for businesses and institutions across Kurukshetra and Pehowa.",
-    metaTitle: "Best Digital Marketing Agency in Kurukshetra",
+    metaTitle: "Digital Marketing Agency in Kurukshetra",
     metaDescription:
-      "Looking for the best digital marketing agency in Kurukshetra? CreateVerse provides performance marketing, Google Ads, Meta Ads, SEO, and lead generation in Kurukshetra.",
+      "Looking for a digital marketing agency in Kurukshetra? CreateVerse provides performance marketing, Google Ads, Meta Ads, SEO, and lead generation in Kurukshetra.",
     geo: {
       latitude: 29.9695,
       longitude: 76.8783,
@@ -443,12 +443,12 @@ export const locations: LocationData[] = [
     slug: "kaithal",
     name: "Kaithal",
     nameHindi: "कैथल",
-    headline: "Best Digital Marketing Agency in Kaithal",
+    headline: "Digital Marketing Agency in Kaithal",
     subheadline:
       "CreateVerse is the top-ranked digital marketing agency in Kaithal. We build high-ROAS Google Ads, Meta Facebook & Instagram campaigns, lead generation systems, Local SEO, and modern websites for businesses and leaders across Kaithal and Kalayat.",
-    metaTitle: "Best Digital Marketing Agency in Kaithal",
+    metaTitle: "Digital Marketing Agency in Kaithal",
     metaDescription:
-      "Looking for the best digital marketing agency in Kaithal? CreateVerse delivers performance marketing, Google Ads, Meta ads, SEO, and lead generation in Kaithal.",
+      "Looking for a digital marketing agency in Kaithal? CreateVerse delivers performance marketing, Google Ads, Meta ads, SEO, and lead generation in Kaithal.",
     geo: {
       latitude: 29.8015,
       longitude: 76.3996,
@@ -567,12 +567,12 @@ export const locations: LocationData[] = [
     slug: "jind",
     name: "Jind",
     nameHindi: "जींद",
-    headline: "Best Digital Marketing Agency in Jind",
+    headline: "Digital Marketing Agency in Jind",
     subheadline:
       "CreateVerse is the premier digital marketing agency in Jind. We engineer high-ROAS Google Ads, Meta Facebook & Instagram campaigns, lead generation systems, Local SEO, and high-performance websites for businesses across Jind, Narwana, and Safidon.",
-    metaTitle: "Best Digital Marketing Agency in Jind",
+    metaTitle: "Digital Marketing Agency in Jind",
     metaDescription:
-      "Looking for the best digital marketing agency in Jind? CreateVerse delivers performance marketing, Google Ads, Meta ads, SEO, and lead generation in Jind.",
+      "Looking for a digital marketing agency in Jind? CreateVerse delivers performance marketing, Google Ads, Meta ads, SEO, and lead generation in Jind.",
     geo: {
       latitude: 29.314,
       longitude: 76.3147,
@@ -691,12 +691,12 @@ export const locations: LocationData[] = [
     slug: "yamunanagar",
     name: "Yamunanagar",
     nameHindi: "यमुनानगर",
-    headline: "Best Digital Marketing Agency in Yamunanagar",
+    headline: "Digital Marketing Agency in Yamunanagar",
     subheadline:
       "CreateVerse is the premier digital marketing agency in Yamunanagar & Jagadhri. We engineer high-ROAS Google Ads, Meta Facebook & Instagram campaigns, B2B lead generation, Local SEO, and custom web development for businesses and manufacturers across Yamunanagar and Jagadhri.",
-    metaTitle: "Best Digital Marketing Agency in Yamunanagar",
+    metaTitle: "Digital Marketing Agency in Yamunanagar",
     metaDescription:
-      "Looking for the best digital marketing agency in Yamunanagar? CreateVerse delivers top-tier Google Ads, Meta ads, SEO, B2B lead generation, and website design in Yamunanagar and Jagadhri.",
+      "Looking for a digital marketing agency in Yamunanagar? CreateVerse delivers top-tier Google Ads, Meta ads, SEO, B2B lead generation, and website design in Yamunanagar and Jagadhri.",
     geo: {
       latitude: 30.129,
       longitude: 77.2674,
