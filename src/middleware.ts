@@ -26,7 +26,27 @@ function same(a: string, b: string) {
   return diff === 0;
 }
 
+/**
+ * Admin data changes must come from the admin's own pages. The cookie is SameSite=Lax, which already
+ * keeps it off most cross-site requests; this also refuses any change whose Origin is another site.
+ */
+function crossSiteChange(request: NextRequest) {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return false;
+  const origin = request.headers.get("origin");
+  if (!origin) return request.headers.get("sec-fetch-site") === "cross-site";
+  try {
+    return new URL(origin).host !== (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host);
+  } catch {
+    return true;
+  }
+}
+
 export async function middleware(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/api/admin")) {
+    // Sign-in is checked again inside every admin route (adminRoute in lib/admin-api.ts).
+    if (crossSiteChange(request)) return NextResponse.json({ error: "Not allowed from another site." }, { status: 403 });
+    return NextResponse.next();
+  }
   const password = process.env.ADMIN_PASSWORD || process.env.REVIEW_ADMIN_PASSWORD;
   const cookie = request.cookies.get(COOKIE)?.value ?? "";
   if (password && cookie && same(cookie, await expectedToken(password))) return NextResponse.next();
@@ -34,4 +54,4 @@ export async function middleware(request: NextRequest) {
   return NextResponse.rewrite(new URL(SIGN_IN, request.url));
 }
 
-export const config = { matcher: ["/admin", "/admin/:path*"] };
+export const config = { matcher: ["/admin", "/admin/:path*", "/api/admin/:path*"] };

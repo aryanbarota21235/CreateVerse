@@ -1,25 +1,17 @@
 import { NextResponse } from "next/server";
 import { createSignup, listActivePlans } from "@/lib/admin-data";
 import { businessType } from "@/lib/categories";
+import { clientIp, overLimit } from "@/lib/rate-limit";
 import { CLIENT_OFFERINGS, servicesOfOffering, type ClientOffering } from "@/lib/reviews/types";
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-// Small per-IP limit against spam.
-const hits = new Map<string, { n: number; reset: number }>();
-function limited(ip: string) {
-  const now = Date.now();
-  const h = hits.get(ip);
-  if (!h || h.reset < now) {
-    hits.set(ip, { n: 1, reset: now + 60 * 60 * 1000 });
-    return false;
-  }
-  return ++h.n > 10;
-}
+// The Maps link is shown as a link in the admin, so only a plain https address is kept.
+const httpsLink = (v: string) => (/^https:\/\/[^\s"'<>]+$/i.test(v) ? v : "");
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (limited(ip)) return NextResponse.json({ error: "Too many requests. Please call or WhatsApp us." }, { status: 429 });
+  // Small per-IP limit against spam.
+  if (overLimit("signup", clientIp(req), 10, 60 * 60 * 1000)) return NextResponse.json({ error: "Too many requests. Please call or WhatsApp us." }, { status: 429 });
 
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (str(b.website)) return NextResponse.json({ ok: true }); // honeypot field, bots fill it
@@ -51,7 +43,7 @@ export async function POST(req: Request) {
       email: str(b.email, 120),
       category,
       city: str(b.city, 80),
-      mapsLink: str(b.mapsLink, 500),
+      mapsLink: httpsLink(str(b.mapsLink, 500)),
       offering,
       planId,
       branches: 1,

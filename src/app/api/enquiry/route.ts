@@ -1,88 +1,38 @@
 import { NextResponse } from "next/server";
 import { createEnquiry } from "@/lib/admin-data";
 
-export async function GET() {
-  return NextResponse.json(
-    {
-      status: "online",
-      service: "CreateVerse Inquiry Intake API",
-      timestamp: new Date().toISOString(),
-      methods: ["GET", "POST"],
-    },
-    { status: 200 }
-  );
-}
+/** Public: the site's enquiry forms post here, and the admin's Enquiries page lists what was saved. */
+
+const str = (v: unknown, max: number) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
 
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const { name, phone, email, company, service, budget, message, source, channel } = body;
-
-    // Required field validation
-    if (!name || typeof name !== "string" || !name.trim()) {
-      return NextResponse.json(
-        { success: false, error: "Client name is required." },
-        { status: 400 }
-      );
-    }
-
-    if (!phone || typeof phone !== "string" || !phone.trim()) {
-      return NextResponse.json(
-        { success: false, error: "Phone number / WhatsApp is required." },
-        { status: 400 }
-      );
-    }
-
-    const enquiryId = `ENQ-${Math.floor(1000 + Math.random() * 9000)}`;
-    const record = {
-      id: enquiryId,
-      name: name.trim(),
-      phone: phone.trim(),
-      email: email ? String(email).trim() : "",
-      company: company ? String(company).trim() : "",
-      service: service ? String(service).trim() : "General Consultation",
-      budget: budget ? String(budget).trim() : "Flexible / Not Specified",
-      source: source ? String(source).trim() : "Direct API Intake",
-      channel: channel ? String(channel).trim() : "Direct Traffic",
-      message: message ? String(message).trim() : "",
-      status: "New",
-      createdAt: new Date().toISOString(),
-    };
-
-    console.log("[CreateVerse API] New Inquiry Received:", record);
-
-    // Keep a copy for the admin panel (/admin/enquiries). Never blocks the visitor.
-    try {
-      await createEnquiry({
-        name: record.name,
-        phone: record.phone,
-        email: record.email,
-        company: record.company,
-        service: record.service,
-        budget: record.budget,
-        source: record.source,
-        channel: record.channel,
-        message: record.message,
-        status: "New",
-        notes: "",
-      });
-    } catch (saveError) {
-      console.error("[CreateVerse API] Could not store enquiry:", saveError);
-    }
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Enquiry logged successfully.",
-        data: record,
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error("[CreateVerse API Error] Failed to process enquiry:", error);
-    return NextResponse.json(
-      { success: false, error: "Invalid JSON request payload or internal server error." },
-      { status: 500 }
-    );
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ success: false, error: "Invalid request." }, { status: 400 });
   }
+
+  const name = str(body.name, 100);
+  const phone = str(body.phone, 30);
+  if (!name) return NextResponse.json({ success: false, error: "Client name is required." }, { status: 400 });
+  if (!phone) return NextResponse.json({ success: false, error: "Phone number / WhatsApp is required." }, { status: 400 });
+
+  try {
+    await createEnquiry({
+      name,
+      phone,
+      email: str(body.email, 120),
+      company: str(body.company, 120),
+      service: str(body.service, 120) || "General Consultation",
+      budget: str(body.budget, 60) || "Flexible / Not Specified",
+      source: str(body.source, 200) || "Direct API Intake",
+      channel: str(body.channel, 60) || "Direct Traffic",
+      message: str(body.message, 2000),
+      status: "New",
+      notes: "",
+    });
+  } catch (e) {
+    // Never blocks the visitor; the form's own copy and WhatsApp still reach the team.
+    console.error("[enquiry] Could not store an enquiry:", e instanceof Error ? e.message : e);
+  }
+  return NextResponse.json({ success: true }, { status: 201 });
 }

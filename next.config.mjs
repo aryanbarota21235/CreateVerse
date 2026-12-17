@@ -19,6 +19,30 @@ const nextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error"] } : false,
   },
+  async headers() {
+    // Browser-side protection for every page: no framing by other sites (clickjacking), no
+    // guessing file types (an upload served as a picture stays a picture), HTTPS only, and no
+    // full addresses (with private link tokens) sent to other sites.
+    const everywhere = [
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+    ];
+    // Admin pages and data: never kept by a shared cache or shown in search results.
+    const privateOnly = [
+      { key: "Cache-Control", value: "private, no-store" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+    ];
+    return [
+      { source: "/:path*", headers: everywhere },
+      { source: "/admin", headers: privateOnly },
+      { source: "/admin/:path*", headers: privateOnly },
+      { source: "/api/admin/:path*", headers: privateOnly },
+    ];
+  },
   async redirects() {
     return [
       // The old Review Studio address now lives in the admin panel
