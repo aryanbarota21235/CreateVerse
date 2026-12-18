@@ -1,0 +1,24 @@
+# Free extra check for new Google reviews, every 2 hours from 8 a.m. to 10 p.m. India time.
+# Vercel's free plan runs the full daily check (replies + scheduled posts) once, at 10 a.m.;
+# this only answers new reviews in between. It needs the repository secret CRON_SECRET,
+# with the same value as CRON_SECRET in Vercel.
+name: Review replies every 2 hours
+
+on:
+  schedule:
+    - cron: "30 2,6,8,10,12,14,16 * * *" # UTC = 8, 12, 2, 4, 6, 8, 10 o'clock IST (10 a.m. is Vercel's own run)
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check for new reviews and reply
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "Add the CRON_SECRET repository secret first."; exit 1; fi
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://www.createverse.in/api/cron/review-replies?only=replies"
