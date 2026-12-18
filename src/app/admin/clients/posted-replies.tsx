@@ -20,6 +20,9 @@ export default function PostedReplies({ business, canCheck }: { business: Review
   const [stars, setStars] = useState(0);
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState("");
+  // Older reviews (written before auto-replies were turned on): null until counted.
+  const [older, setOlder] = useState<{ unreplied: number; total: number } | null>(null);
+  const [replying, setReplying] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/admin/businesses/${business.id}/replies/reviews`, { cache: "no-store" })
@@ -32,6 +35,48 @@ export default function PostedReplies({ business, canCheck }: { business: Review
   }, [business.id]);
 
   useEffect(load, [load]);
+
+  async function post(body: Record<string, unknown>) {
+    const response = await fetch(`/api/admin/businesses/${business.id}/replies`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Google could not be reached. Try again.");
+    return data;
+  }
+
+  async function countOlder() {
+    setReplying(true);
+    setError("");
+    setNote("");
+    try {
+      setOlder((await post({ older: "count" })).count as { unreplied: number; total: number });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not count the reviews.");
+    } finally {
+      setReplying(false);
+    }
+  }
+
+  /** Replies to a few older reviews at a time, written the way the Settings say. */
+  async function replyOlder() {
+    if (!older) return;
+    if (!confirm(`Post public replies on Google to the older reviews with no reply (a few at a time), written the way Settings say? They can only be removed on Google.`)) return;
+    setReplying(true);
+    setError("");
+    setNote("");
+    try {
+      const result = (await post({ older: true })).result as { posted: number; error?: string; skipped?: boolean; remaining?: number };
+      if (result.skipped) { setNote("A check is already running or the settings changed. Try again in a minute."); return; }
+      const left = result.error ? Math.max(older.unreplied - result.posted, 0) : result.remaining ?? 0;
+      setOlder({ ...older, unreplied: left });
+      if (result.error) setError(result.error);
+      else setNote(`${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.${left ? ` ${left} still to go: press the button again.` : " Every review now has a reply."}`);
+      if (result.posted) { load(); router.refresh(); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The replies could not be posted.");
+    } finally {
+      setReplying(false);
+    }
+  }
 
   /** Runs the daily check now for this client: new reviews get their reply straight away. */
   async function checkNow() {
@@ -73,6 +118,22 @@ export default function PostedReplies({ business, canCheck }: { business: Review
         </button>
       </div>
       {note && <p className="mt-2 text-sm text-emerald-700">{note}</p>}
+      {canCheck && (
+        <div className="mt-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
+          <p className="font-semibold text-slate-900">Older reviews</p>
+          <p className="mt-1 text-xs text-slate-500">The daily check leaves the reviews from before auto-replies were turned on. Count them first, then reply to them here, a few at a time.</p>
+          {older === null ? (
+            <button type="button" className={`${OUTLINE} mt-2`} disabled={replying} onClick={countOlder}>{replying ? "Counting…" : "Count reviews with no reply"}</button>
+          ) : older.unreplied === 0 ? (
+            <p className="mt-2 font-medium text-emerald-800">{older.total ? `All ${older.total} reviews on Google have a reply.` : "Google shows no reviews on this listing yet."}</p>
+          ) : (
+            <>
+              <p className="mt-2"><b>{older.unreplied}</b> of {older.total} reviews on Google have no reply yet.</p>
+              <button type="button" className={`${OUTLINE} mt-2`} disabled={replying} onClick={replyOlder}>{replying ? "Replying…" : "Reply to older reviews"}</button>
+            </>
+          )}
+        </div>
+      )}
 
       {list.length > 0 && (
         <div role="radiogroup" aria-label="Star rating" className="mt-3 flex flex-wrap gap-1.5">

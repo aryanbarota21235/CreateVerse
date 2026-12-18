@@ -53,8 +53,6 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
   const [confirmed, setConfirmed] = useState(false);
   const [note, setNote] = useState("");
   const [invite, setInvite] = useState("");
-  // Older reviews (written before auto-replies were turned on): null until counted.
-  const [older, setOlder] = useState<{ unreplied: number; total: number } | null>(null);
   // "Try the AI": a sample review and what the AI would post for it (never posted).
   const [sample, setSample] = useState("Listed my clients' flats here and got genuine buyer calls within a week. Very happy.");
   const [sampleStars, setSampleStars] = useState(5);
@@ -171,29 +169,6 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
     if (data) setTried(data.sample as { reply: string; ai: boolean; problem?: string });
   }
 
-  async function countOlder() {
-    setNote("");
-    const data = await run(url, "POST", { older: "count" });
-    if (data) setOlder(data.count as { unreplied: number; total: number });
-  }
-
-  async function replyOlder() {
-    if (!older) return;
-    const batch = Math.min(older.unreplied, draft?.mode === "ai" ? 6 : 20);
-    if (!confirm(`Post public replies on Google to ${batch} of the ${older.unreplied} ${older.unreplied === 1 ? "review" : "reviews"} with no reply, written the way the settings above say? They can only be removed on Google.`)) return;
-    setNote("");
-    const data = await run(url, "POST", { older: true });
-    if (!data) return;
-    const settings = data.settings as ReplySettingsView;
-    const result = data.result as { posted: number; error?: string; skipped?: boolean; remaining?: number };
-    setSetup((previous) => previous && { ...previous, settings });
-    setDraft(settings);
-    if (result.skipped) { setNote("A check is already running or the settings changed. Try again in a minute."); return; }
-    const left = result.error ? Math.max(older.unreplied - result.posted, 0) : result.remaining ?? 0;
-    setOlder({ ...older, unreplied: left });
-    if (!result.error) setNote(`${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.${left ? ` ${left} still to go: press the button again.` : " Every review now has a reply."}`);
-  }
-
   async function createLink() {
     setNote("");
     const data = await run(`${url}/connection`, "POST");
@@ -236,7 +211,7 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
     <form onSubmit={save}>
       {!connectionOnly && (
         <p className="mb-3 text-sm text-slate-600">
-          Status: <span className="font-semibold text-[#102A43]">{status}</span>. Replies go out once a day, at about 10 a.m., to reviews written after auto-replies were turned on. Reviews from before that are answered only when you press <b>Reply to older reviews</b>.
+          Status: <span className="font-semibold text-[#102A43]">{status}</span>. Replies go out once a day, at about 10 a.m., to reviews written after auto-replies were turned on. Reviews from before that are answered from <b>Replies posted → Older reviews</b>.
         </p>
       )}
 
@@ -393,24 +368,6 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
               <p className={`text-xs font-semibold ${tried.ai ? "text-emerald-800" : "text-amber-800"}`}>{tried.ai ? "Written by the AI" : `Backup reply would be used. ${tried.problem ?? ""}`}</p>
               <p className="mt-1 whitespace-pre-line text-slate-800">{tried.reply.replace(/\{name\}/g, "Rohit")}</p>
             </div>
-          )}
-        </div>
-      )}
-      {!connectionOnly && saved.enabled && setup.paidUp && !dirty && (
-        <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
-          <p className="font-semibold text-slate-900">Older reviews</p>
-          <p className="mt-1 text-xs text-slate-500">The daily check leaves the reviews from before auto-replies were turned on. Count them first, then reply to them here, a few at a time.</p>
-          {older === null ? (
-            <button type="button" className={`${OUTLINE} mt-2`} disabled={busy} onClick={countOlder}>Count reviews with no reply</button>
-          ) : older.unreplied === 0 ? (
-            <p className="mt-2 font-medium text-emerald-800">All {older.total} reviews on Google have a reply.</p>
-          ) : (
-            <>
-              <p className="mt-2"><b>{older.unreplied}</b> of {older.total} reviews on Google have no reply yet.</p>
-              <button type="button" className={`${PRIMARY} mt-2`} disabled={busy} onClick={replyOlder}>
-                {busy ? "Replying…" : `Reply to older reviews (${Math.min(older.unreplied, draft.mode === "ai" ? 6 : 20)} now)`}
-              </button>
-            </>
           )}
         </div>
       )}
