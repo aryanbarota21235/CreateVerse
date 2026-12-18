@@ -183,13 +183,19 @@ export async function runDuePosts(signal: AbortSignal) {
     .sort((a, b) => a.date.localeCompare(b.date));
   let posted = 0;
   let failed = 0;
+  // One post per client per channel per day: a pile of overdue posts goes out a day at a time,
+  // never as a burst that looks automated to Google.
+  const istDay = (iso: string) => new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 10);
+  const key = (p: GooglePost) => `${p.businessId}:${channelOf(p)}`;
+  const sentToday = new Set(all.filter((p) => p.status === "posted" && p.postedAt && istDay(p.postedAt) === today).map(key));
   for (const post of due) {
     if (signal.aborted) break;
+    if (sentToday.has(key(post))) continue;
     const business = await getBusiness(post.businessId);
     if (!business || !hasChannel(business, channelOf(post)) || !isPaidUp(business)) continue;
     try {
       const result = await publishPost(business, post.id, signal);
-      if (result?.status === "posted") posted++;
+      if (result?.status === "posted") { posted++; sentToday.add(key(post)); }
       else failed++;
     } catch (e) {
       failed++;

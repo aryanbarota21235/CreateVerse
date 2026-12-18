@@ -78,7 +78,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   sweets: {
     5: [
       "The sweets here are always fresh and not too sugary. My family's favourite for every festival.",
-      "Best {kw} in {city}. Pure taste and you can tell they use good ingredients.",
+      "Pure taste and you can tell they use good ingredients.",
       "Tried the {thing} and it was just perfect. Soft, fresh and full of flavour.",
       "Ordered for a family function and everyone asked where the sweets were from. Neat packing too.",
       "If you need a good {kw} in {city}, go to {name}. Fresh stock and fair prices.",
@@ -118,7 +118,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   food: {
     5: [
       "Everything we ordered was fresh and full of flavour. Staff were warm and quick. Will definitely come back with family.",
-      "Best {kw} in {city}, no doubt. The taste is consistent every single time we visit.",
+      "The taste is consistent every single time we visit.",
       "Tried the {thing} and it was just perfect. Clean place, polite staff and fair prices.",
       "Came here on a friend's suggestion and now it's our regular spot. Taste is homely and portions are generous.",
       "If you're looking for a good {kw} in {city}, go to {name}. Fresh stuff and very friendly people.",
@@ -159,7 +159,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   health: {
     5: [
       "Doctor listened to everything patiently and explained the treatment clearly. Felt much better soon after.",
-      "Best {kw} in {city}. Very clean, well managed, and the staff are really caring.",
+      "Very clean, well managed, and the staff are really caring.",
       "Treatment was smooth and almost painless. Doctor made me feel comfortable throughout.",
       "Very professional and honest. They only suggested what was really needed. Highly recommended.",
       "If you need a good {kw} in {city}, this is the place. Caring doctor and helpful staff.",
@@ -198,7 +198,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   beauty: {
     5: [
       "Loved my haircut! The stylist understood exactly what I wanted. Very happy with the result.",
-      "Best {kw} in {city}. Clean place, hygienic tools and really skilled staff.",
+      "Clean place, hygienic tools and really skilled staff.",
       "Got the {thing} done and it was amazing. Felt completely relaxed. Will come again.",
       "Very professional team. They suggest what suits you and don't push extra services.",
       "If you want a good {kw} in {city}, try {name}. Great results every time.",
@@ -236,7 +236,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   fitness: {
     5: [
       "Trainers here really guide you properly and keep you motivated. Seeing great results.",
-      "Best {kw} in {city}. Good machines, clean space and very helpful trainers.",
+      "Good machines, clean space and very helpful trainers.",
       "Joined a while back and the change in my fitness is clearly visible. Thank you team!",
       "Equipment is well maintained and trainers correct your form every time.",
       "If you are looking for a {kw} in {city}, join {name}. Great atmosphere and guidance.",
@@ -274,7 +274,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   stay: {
     5: [
       "Clean, comfortable room and very helpful staff. Had a really good stay.",
-      "Best {kw} in {city}. Good location, good food and polite staff.",
+      "Good location, good food and polite staff.",
       "Everything was well arranged and check-in was smooth. Will stay here again.",
       "Very good hospitality. Staff went out of their way to help us.",
       "If you need a good {kw} in {city}, stay at {name}. Great value for money.",
@@ -311,7 +311,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   retail: {
     5: [
       "Great range of products and fair prices. Staff helped me choose the right one.",
-      "Best {kw} in {city}. Genuine products and honest people.",
+      "Genuine products and honest people.",
       "Very good experience. Quick billing and friendly staff. Will shop here again.",
       "Found exactly what I needed at a better price than other shops.",
       "If you need a {kw} in {city}, go to {name}. Good quality and good service.",
@@ -348,7 +348,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   repair: {
     5: [
       "Fixed my problem properly and on time. Charges were fair and honest.",
-      "Best {kw} in {city}. They explain the issue clearly and don't overcharge.",
+      "They explain the issue clearly and don't overcharge.",
       "Got it repaired here and it works like new. Very professional work.",
       "Quick service and genuine parts. Highly recommend {name}.",
       "If you need a {kw} in {city}, go here. Honest people and good work.",
@@ -387,7 +387,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   agency: {
     5: [
       "Since they started our ads, we are getting many more enquiries and calls. Business is growing.",
-      "Best {kw} in {city}. They understood our business quickly and the results are showing.",
+      "They understood our business quickly and the results are showing.",
       "Many more people know about our brand now. Leads come in regularly. Thank you team!",
       "If you need a {kw} in {city}, talk to {name}. Our business has grown a lot with them.",
       "Our online presence has improved a lot and we are getting real customers from it.",
@@ -425,7 +425,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   property: {
     5: [
       "Very honest guidance from start to end. Everything was handled smoothly.",
-      "Best {kw} in {city}. Clear process, no hidden charges and quick replies.",
+      "Clear process, no hidden charges and quick replies.",
       "They understood exactly what we needed and kept us updated at every step.",
       "If you need a {kw} in {city}, contact {name}. Very professional team.",
       "Smooth experience and everything was explained clearly. Highly recommended.",
@@ -462,7 +462,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   learning: {
     5: [
       "Teachers explain every concept clearly and clear doubts patiently. My marks have improved a lot.",
-      "Best {kw} in {city}. Good study material and regular tests.",
+      "Good study material and regular tests.",
       "Personal attention to every student. Really happy I joined {name}.",
       "If you are looking for a {kw} in {city}, join here. Great teachers and results.",
       "My confidence has grown a lot after joining. Thank you to all the teachers.",
@@ -499,7 +499,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   general: {
     5: [
       "Very good service and friendly people. Everything was done properly.",
-      "Best {kw} in {city}. Honest, quick and professional.",
+      "Honest, quick and professional.",
       "Really happy with the service. Will definitely recommend {name}.",
       "If you need a {kw} in {city}, this is the place. Very helpful team.",
       "Great experience from start to finish. Thank you!",
@@ -536,7 +536,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   laptop: {
     5: [
       "My laptop was not turning on at all and they fixed it properly. Works like new now.",
-      "Best {kw} in {city}. They told me the exact problem before starting and charged only what they said.",
+      "They told me the exact problem before starting and charged only what they said.",
       "Got the {thing} done here. Quick work and the laptop is running smoothly now.",
       "My laptop had become very slow. They suggested an SSD upgrade and now it starts in no time.",
       "Screen was broken and they replaced it with a good quality one. Looks and works perfect.",
@@ -586,7 +586,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   mobile: {
     5: [
       "Phone screen was broken and they replaced it very quickly. Touch works perfectly.",
-      "Best {kw} in {city}. Honest price and they fixed it in front of me.",
+      "Honest price and they fixed it in front of me.",
       "Got the {thing} done here. Quick, neat work and the phone works like new.",
       "Charging port was loose and they fixed it the same day. Very happy.",
       "If you need a {kw} in {city}, go to {name}. Genuine parts and polite staff.",
@@ -626,7 +626,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   tv: {
     5: [
       "Our TV had sound but no picture. They fixed it properly and the picture is clear now.",
-      "Best {kw} in {city}. The technician came on time and fixed it neatly.",
+      "The technician came on time and fixed it neatly.",
       "Got the {thing} done here and the TV works like new.",
       "If you need a {kw} in {city}, call {name}. Honest charges and genuine parts.",
       "They explained the problem clearly and didn't overcharge. Very good service.",
@@ -660,7 +660,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   bakery: {
     5: [
       "Cakes are always fresh and soft. Ordered a birthday cake and everyone loved it.",
-      "Best {kw} in {city}. Fresh bread, tasty cookies and the cakes look exactly like the photo.",
+      "Fresh bread, tasty cookies and the cakes look exactly like the photo.",
       "Tried the {thing} and it was just perfect. Fresh, soft and not too sweet.",
       "If you want a good {kw} in {city}, go to {name}. Fresh stuff every day and polite staff.",
       "Our custom cake was delivered on time and looked beautiful. The taste was even better.",
@@ -696,7 +696,7 @@ export const BUILT_IN_LIBRARY: Record<Family, Sets> = {
   spa: {
     5: [
       "Very relaxing massage. My body pain went away and I slept so well after.",
-      "Best {kw} in {city}. Clean rooms, calm music and really skilled therapists.",
+      "Clean rooms, calm music and really skilled therapists.",
       "Got the {thing} and it was amazing. Felt fresh and light for the whole day.",
       "If you want a good {kw} in {city}, try {name}. Hygienic, peaceful and good value.",
       "The therapist kept asking about my comfort and the pressure. Very professional.",
@@ -749,39 +749,37 @@ const shuffle = <T,>(list: T[]): T[] => {
   return a;
 };
 
-/** "Best {kw} in {city}" lines, so most happy reviews carry the search phrase. */
+/**
+ * Natural "{kw} in {city}" lines for a few happy reviews. Never "best {kw} in {city}": the same
+ * superlative on many reviews looks planted to Google's spam filter, and those reviews get removed.
+ */
 const SEO_LINES: Record<4 | 5, string[]> = {
   5: [
-    "Easily the best {kw} in {city}.",
-    "If you are looking for the best {kw} in {city}, this is the place to go.",
-    "Honestly the best {kw} in {city} I have been to so far.",
-    "Best {kw} in {city}, highly recommended to everyone.",
-    "{name} is the best {kw} in {city} for sure.",
-    "Would recommend {name} to anyone looking for the best {kw} in {city}.",
-    "Hands down the best {kw} in {city}.",
-    "For me this is the best {kw} in {city}, no doubt about it.",
-    "Searched for the best {kw} in {city} and I am glad we came here.",
-    "Truly the best {kw} in {city}, will keep coming back.",
+    "If you need a {kw} in {city}, go here.",
+    "Glad we found a good {kw} in {city}.",
+    "Would tell anyone looking for a {kw} in {city} to try {name}.",
+    "A good {kw} in {city}, will keep coming back.",
   ],
   4: [
-    "One of the best {kw} options in {city}.",
-    "Among the best {kw} in {city}, with a little room to improve.",
-    "A good pick if you want the best {kw} in {city}.",
-    "Close to the best {kw} in {city}, just a few small things to fix.",
+    "A good {kw} option in {city}.",
+    "A decent {kw} in {city}, with a little room to improve.",
   ],
 };
 
 /**
  * Library reviews for this business and rating, placeholders filled (lines that can't be
  * filled are skipped). A review joins three lines (two for 1-3 stars), so it reads as a full
- * review; a 4-star one is one 4-star line with two happy 5-star lines. About 8 in 10 five-star and half of
- * the four-star reviews also get a "best {keyword} in {city}" line.
+ * review; a 4-star one is one 4-star line with two happy 5-star lines. About 2 in 10 five-star and 1 in 10
+ * four-star reviews also get a natural "{keyword} in {city}" line.
  */
 export function libraryReviews(b: LibraryInput, rating: number, sets: LibrarySets): string[] {
   const r = Math.min(5, Math.max(1, Math.round(rating))) as 1 | 2 | 3 | 4 | 5;
   const things = b.highlights.split(",").map((h) => h.trim()).filter(Boolean);
   const keywords = b.keyword.split(",").map((k) => k.trim()).filter(Boolean);
-  const fill = (line: string): string | null => {
+  // Most lines drop "in {city}", so only a few reviews name the city: the same "<keyword> in <city>"
+  // on review after review reads as planted to Google.
+  const fill = (line: string, keepCity = Math.random() < 0.2): string | null => {
+    if (!keepCity) line = line.replace(/ in \{city\}/g, "");
     const values: Record<string, string> = {
       name: b.name.trim(),
       city: b.city.trim(),
@@ -792,12 +790,12 @@ export function libraryReviews(b: LibraryInput, rating: number, sets: LibrarySet
     if (keys.some((k) => !values[k])) return null;
     return line.replace(/\{(\w+)\}/g, (_, k: string) => values[k]);
   };
-  const singles = (sets[r] ?? []).map(fill).filter((l): l is string => Boolean(l));
+  const singles = (sets[r] ?? []).map((l) => fill(l)).filter((l): l is string => Boolean(l));
   // A 4-star review is happy with one small complaint: one 4-star line plus happy 5-star lines.
-  const happy = r === 4 ? (sets[5] ?? []).map(fill).filter((l): l is string => Boolean(l) && !/\bbest\b/i.test(l!)) : [];
+  const happy = r === 4 ? (sets[5] ?? []).map((l) => fill(l)).filter((l): l is string => Boolean(l) && !/\bbest\b/i.test(l!)) : [];
   const parts = r <= 3 ? 2 : 3;
-  const seoShare = r === 5 ? 0.8 : r === 4 ? 0.5 : 0;
-  const seoLines = r >= 4 ? (SEO_LINES[r as 4 | 5].map(fill).filter(Boolean) as string[]) : [];
+  const seoShare = r === 5 ? 0.2 : r === 4 ? 0.1 : 0;
+  const seoLines = r >= 4 ? (SEO_LINES[r as 4 | 5].map((l) => fill(l, true)).filter(Boolean) as string[]) : [];
   const out: string[] = [];
   for (let i = 0; i < singles.length; i++) {
     // Join with other lines that don't start the same way as any line already picked.
@@ -810,7 +808,7 @@ export function libraryReviews(b: LibraryInput, rating: number, sets: LibrarySet
       if (!picked.includes(s) && !picked.some((p) => opening(p) === opening(s))) picked.push(s);
     }
     let text = picked.join(" ");
-    if (seoLines.length && !/\bbest\b/i.test(text) && Math.random() < seoShare) {
+    if (seoLines.length && !/\bbest\b/i.test(text) && !text.includes(b.city.trim()) && Math.random() < seoShare) {
       const seo = pickOne(seoLines)!;
       text = Math.random() < 0.5 ? `${seo} ${text}` : `${text} ${seo}`;
     }

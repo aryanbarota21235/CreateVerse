@@ -119,8 +119,8 @@ export const textHash = (t: string) =>
 
 const TONE: Record<number, string> = {
   5: `Delighted customer. Warm, specific about what they got, and they'd recommend it to others.
-Good: "Got my root canal done here and honestly it was painless. The doctor explained every step before starting, so I wasn't nervous at all. The clinic is very clean and the staff are polite. Easily the best dental clinic in Karnal, I've already sent my family here."
-Good: "Since they started our ads, we're getting a lot more enquiries and calls every week. More people in the city know about our brand now and the business has really grown. The team understands what we need and always replies quickly. Best digital marketing agency in Panipat for small businesses."`,
+Good: "Got my root canal done here and honestly it was painless. The doctor explained every step before starting, so I wasn't nervous at all. The clinic is very clean and the staff are polite. I've already sent my family here."
+Good: "Since they started our ads, we're getting a lot more enquiries and calls every week. More people in the city know about our brand now and the business has really grown. The team understands what we need and always replies quickly."`,
   4: `Happy customer. Clearly positive with details, plus one small thing that could be a bit better, said kindly.
 Good: "Food was really tasty and came out hot and quick, the paneer dishes especially. Staff were friendly and the place was clean. Parking is a little tight on weekends, but we'll definitely come back with family."`,
   3: `Average experience. One or two things were fine AND one thing clearly needs to improve. Neutral and fair, neither praising nor complaining hard.
@@ -163,6 +163,7 @@ Never:
 - Made-up specific incidents (a late meeting, spelling mistakes, a missed Friday deadline, a named staff member). Low ratings complain about general things: slow replies, expectations not met, results not coming, service needs to improve.
 - Office or marketing words: reporting, transparency, deliverables, dashboard, strategy execution, top class, exceptional, seamless, impeccable, commendable, "I am impressed", "wonderful experience".
 - Awards, guarantees, or mentioning AI, stars, ratings, or that this is a draft.
+- "Best", "number one", "No. 1" or "best ___ in <city>" claims: real customers rarely write them, and Google removes reviews that repeat them.
 
 Match the star rating exactly. A low rating must clearly read as a complaint, politely.
 
@@ -185,12 +186,13 @@ function fingerprint(b: WithCategory) {
   // ("v10": the team's brief and per-pick notes, all-India clients; "v11": drafts keep the chosen
   // language even when those notes are in English).
   const notes = JSON.stringify(Object.entries(b.serviceNotes ?? {}).sort());
-  return createHash("sha1").update(["v11", b.name, b.category, b.highlights, b.keyword, b.city, b.catHint, b.reviewBrief ?? "", notes, b.pickQuestion ?? ""].join("|")).digest("hex").slice(0, 16);
+  return createHash("sha1").update(["v12", b.name, b.category, b.highlights, b.keyword, b.city, b.catHint, b.reviewBrief ?? "", notes, b.pickQuestion ?? ""].join("|")).digest("hex").slice(0, 16);
 }
 
 /**
  * Local search: good reviews name what the business is and where, the way people search
- * ("best sweet shop in Karnal"). Google reads review text, so this helps the listing show up for
+ * ("a good sweet shop in Karnal"), in only a few drafts: the same "best X in city" line on many reviews
+ * gets them removed by Google's spam filter. Google reads review text, so this still helps the listing show up for
  * those searches. Most 5-star drafts and about half the 4-star ones use it, with varied wording.
  */
 function seoLine(b: WithCategory, rating: number, service = ""): string | null {
@@ -200,27 +202,27 @@ function seoLine(b: WithCategory, rating: number, service = ""): string | null {
   if (service && noteFor(b, service)) service = "";
   if (service) {
     const where = whereOf(b);
-    const share = rating === 5 ? "most of the drafts (about 8 out of 10)" : "about half of the drafts";
+    const share = rating === 5 ? "about 2 of the drafts" : "at most 1 of the drafts";
     const s = /^[A-Z][a-z]/.test(service) ? service[0].toLowerCase() + service.slice(1) : service;
     return [
-      `Search wording: in ${share}, naturally say this is one of the best places for ${service}${where ? ` in ${where}` : ""}, the way people search on Google.`,
+      `Place wording: in ${share}, mention naturally what they came for${where ? ` and the city (${where})` : ""}, the way a person says it, not the way an advert does. The other drafts don't.`,
       where
-        ? `Vary the wording, e.g. "best ${s} in ${where}", "the best place for ${s} in ${where}", "if you need ${s} in ${where}, go here"${keywordList(b.keyword)[0] ? `, or once in a while "best ${keywordList(b.keyword)[0]} in ${where}"` : ""}. At most once per draft, in the language of the review.`
-        : `Vary the wording, e.g. "best place for ${s}", "the best ${s} I've had done". At most once per draft.`,
+        ? `Vary it, e.g. "if you need ${s} in ${where}, go here", "got my ${s} done here in ${where}". Never "best ${s} in ${where}" or "number one": the same "best X in city" line on many reviews looks planted to Google and gets them removed.`
+        : `Vary it, e.g. "if you need ${s}, go here". Never "best ${s}" or "number one".`,
     ].join("\n");
   }
   const kws = keywordList(b.keyword);
   const where = whereOf(b);
   if (!where && !kws.length) return null;
   const what = kws.length ? kws.join(" / ") : `(a plain everyday name for this kind of business, like "sweet shop" or "dental clinic")`;
-  const share = rating === 5 ? "most of the drafts (about 8 out of 10)" : "about half of the drafts";
+  const share = rating === 5 ? "about 2 of the drafts" : "at most 1 of the drafts";
   const k = kws[0] ?? "sweet shop";
   return [
-    `Search wording: in ${share}, naturally say this is one of the best ${kws.length ? "for one of these keywords" : "of its kind"}${where ? " in the city" : ""}, the way people search on Google.`,
+    `Place wording: in ${share}, mention naturally what kind of place this is${where ? " and the city" : ""}, the way a person says it, not the way an advert does. The other drafts don't.`,
     `Keywords (use a different one across drafts): ${what}.${where ? ` City: ${where}.` : ""}`,
     where
-      ? `Vary the wording, e.g. "best ${k} in ${where}", "one of the best ${k}s in ${where}", "the best ${k} I've found in ${where}", "if you're looking for a good ${k} in ${where}". No made-up landmarks or areas. At most once per draft, in the language of the review.`
-      : `Vary the wording, e.g. "best ${k} around", "one of the best ${k}s I've been to". At most once per draft.`,
+      ? `Vary it, e.g. "if you're looking for a good ${k} in ${where}, go here", "a good ${k} in ${where}". Never "best ${k} in ${where}", "one of the best" or "number one": the same "best X in city" line on many reviews looks planted to Google and gets them removed. No made-up landmarks or areas.`
+      : `Vary it, e.g. "a good ${k}", "if you need a ${k}, go here". Never "best" or "number one".`,
   ].join("\n");
 }
 
