@@ -36,11 +36,6 @@ export async function GET(request: Request) {
       posted += result.value.posted;
     }
   }
-  // ?only=replies is the extra check every 2 hours (GitHub Actions): replies only. Scheduled posts
-  // go out once a day, in Vercel's daily run at about 10 a.m.
-  if (new URL(request.url).searchParams.get("only") === "replies") {
-    return NextResponse.json({ checked, posted, failed, eligible: clients.length });
-  }
   // Scheduled photo posts whose date has come go out in the same daily run.
   const posts = await runDuePosts(signal).catch((e: unknown) => {
     console.error("[posts] The scheduled posts could not run", e instanceof Error ? e.message : "Unknown failure");
