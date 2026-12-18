@@ -139,8 +139,9 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">{note}</p>}
       <Problem message={error || loadError || undefined} />
 
-      {view === "plan" && (
-        <div className="max-w-3xl">
+      {/* Kept on the page while other tabs are open, so cards not scheduled yet are not lost. */}
+      {(
+        <div className={view === "plan" ? "max-w-3xl" : "hidden"}>
           <PostPlanner api={api} kinds={kinds} textHint={words.textHint} aiConfigured={data.aiConfigured} pictureAi={data.pictureAi} paidUp={data.paidUp}
             lastScheduled={last} onDone={async (message, all) => { setNote(message); if (all) setViewPick("waiting"); await load(); }} />
         </div>
