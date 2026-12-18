@@ -84,6 +84,8 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   // Make with AI
   const [count, setCount] = useState("5");
   const [gap, setGap] = useState("2");
+  // Google posts can be text only; null until picked, then it follows the choice.
+  const [textOnlyPick, setTextOnlyPick] = useState<boolean | null>(null);
   const [start, setStart] = useState(todayIST());
   const [about, setAbout] = useState("");
   const [making, setMaking] = useState(false);
@@ -123,7 +125,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
     event.preventDefault();
     setNote("");
     setMaking(true);
-    const result = await run(api("/ai"), "POST", { count: Number(count), gap: Number(gap), start, note: about });
+    const result = await run(api("/ai"), "POST", { count: Number(count), gap: Number(gap), start, note: about, textOnly: aiTextOnly });
     setMaking(false);
     if (!result) return;
     const made = (result.posts as GooglePost[]).length;
@@ -251,6 +253,8 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const waiting = data.posts.filter((p) => p.status !== "posted").sort((a, b) => a.date.localeCompare(b.date));
   const done = data.posts.filter((p) => p.status === "posted").sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? ""));
   const photos = data.library;
+  // Text only is the default for a Google client with no photos yet.
+  const aiTextOnly = !social && (textOnlyPick ?? photos.length === 0);
   const tabs: [Tab, string][] = [["ai", "Make with AI"], ["one", "Write one"], ["photos", `Photos (${photos.length})`]];
   const last = waiting.filter((p) => p.status === "scheduled").at(-1)?.date;
   const failed = waiting.filter((p) => p.status === "failed").length;
@@ -279,14 +283,24 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
 
       {tab === "ai" && (
         <form onSubmit={makeWithAi} className={`${CARD} mt-3`}>
-          <p className="text-sm text-slate-600">AI writes the posts, takes photos from this client’s photo library, and spreads them over dates. You read them in the list below and can edit or delete any.</p>
+          <p className="text-sm text-slate-600">AI writes the posts{aiTextOnly ? " as text only" : ", takes photos from this client’s photo library"}, and spreads them over dates. They go out by themselves on their dates. You read them in the list below and can edit or delete any.</p>
           {!data.aiConfigured && <p className="text-xs font-medium text-amber-800">AI isn’t set up on the server yet (GEMINI_API_KEY in Vercel). Use Write one for now.</p>}
-          {data.aiConfigured && photos.length === 0 && (
+          {!social && (
+            <div role="radiogroup" aria-label="Posts with photos or text only" className="mt-3 flex flex-wrap gap-1.5">
+              {([[false, "With photos"], [true, "Text only"]] as const).map(([only, label]) => (
+                <button key={label} type="button" role="radio" aria-checked={aiTextOnly === only} onClick={() => setTextOnlyPick(only)}
+                  className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${aiTextOnly === only ? "border-accent bg-sky-50 text-accent-dim" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {data.aiConfigured && !aiTextOnly && photos.length === 0 && (
             <p className="rounded-xl bg-sky-50 px-3.5 py-3 text-sm text-sky-900 ring-1 ring-sky-200">
               First add this client’s photos. <button type="button" onClick={() => setTab("photos")} className="font-semibold underline">Open Photos</button>
             </p>
           )}
-          <fieldset disabled={busy || !data.aiConfigured || photos.length === 0} className="space-y-3">
+          <fieldset disabled={busy || !data.aiConfigured || (!aiTextOnly && photos.length === 0)} className="mt-3 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="ai-count" className={LABEL}>How many posts</label>
@@ -311,7 +325,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
               <p className="mt-1 text-xs text-slate-500">Leave empty and AI writes about the business in general. It only mentions offers or prices you type here.{last ? ` Posts are already scheduled up to ${day(last)}.` : ""}</p>
             </div>
             <button className={PRIMARY}><Sparkles size={16} /> {making ? "Writing…" : `Make ${count} ${count === "1" ? "post" : "posts"}`}</button>
-            {photos.length > 0 && photos.length < Number(count) && <p className="text-xs text-slate-500">The library has {photos.length} {photos.length === 1 ? "photo" : "photos"}, so photos will repeat. Add more in Photos for variety.</p>}
+            {!aiTextOnly && photos.length > 0 && photos.length < Number(count) && <p className="text-xs text-slate-500">The library has {photos.length} {photos.length === 1 ? "photo" : "photos"}, so photos will repeat. Add more in Photos for variety.</p>}
           </fieldset>
         </form>
       )}

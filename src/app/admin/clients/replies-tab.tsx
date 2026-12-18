@@ -32,7 +32,7 @@ export default function RepliesTab({ b, plan, status, posted }: { b: ReviewBusin
         </div>
         {status && <p className="text-[13px] text-slate-500">{REPLY_NEXT[status]}</p>}
       </div>
-      {view === "posted" ? <section className={`${CARD} p-5`}><PostedReplies business={b} /></section> : <ReplySettings business={b} />}
+      {view === "posted" ? <section className={`${CARD} p-5`}><PostedReplies business={b} canCheck={status === "On"} /></section> : <ReplySettings business={b} />}
     </>
   );
 }

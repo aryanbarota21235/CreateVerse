@@ -264,8 +264,10 @@ export async function createAiPosts(business: ReviewBusiness, input: Record<stri
   if (!(POST_GAPS as readonly number[]).includes(gap)) throw new BadInput("Choose how often the posts go out.");
   const start = postDate(input.start);
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 400) : "";
-  const [library, posts] = await Promise.all([listLibrary(business.id), listPosts(business.id, channel)]);
-  if (!library.length) throw new BadInput("Add photos to the photo library first. AI posts use those photos.");
+  // Google listings take text-only posts; Instagram shows nothing without a picture.
+  const textOnly = input.textOnly === true && channel === "google";
+  const [library, posts] = await Promise.all([textOnly ? [] : listLibrary(business.id), listPosts(business.id, channel)]);
+  if (!textOnly && !library.length) throw new BadInput("Add photos to the photo library first, or choose Text only. AI posts with photos use those photos.");
   const waiting = posts.filter((p) => p.status === "scheduled").length;
   if (waiting + count > MAX_WAITING_POSTS) throw new BadInput(`Only ${MAX_WAITING_POSTS} posts can wait at once; ${waiting} are waiting already.`);
 
@@ -290,6 +292,13 @@ export async function createAiPosts(business: ReviewBusiness, input: Record<stri
   const uses = new Map<string, number>();
   const made: GooglePost[] = [];
   for (const [i, text] of result.value.entries()) {
+    if (textOnly) {
+      made.push(await db.insert<GooglePost>(POSTS, {
+        businessId: business.id, text, date: addDays(start, i * gap), status: "scheduled", thumb: "", photoId: "",
+        writtenBy: "ai", postedAt: null, googleUrl: "", error: "",
+      }));
+      continue;
+    }
     const photo = order[i % order.length];
     uses.set(photo.id, (uses.get(photo.id) ?? photo.uses) + 1);
     made.push(await db.insert<GooglePost>(POSTS, {

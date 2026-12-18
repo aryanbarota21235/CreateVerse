@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, ExternalLink, Link2, MessageCircle, RefreshCw } from "lucide-react";
+import { Check, Copy, Link2, MessageCircle, RefreshCw } from "lucide-react";
 import { CARD, FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import { NAME_TAG, REPLY_RATINGS, REPLY_TEMPLATE_LENGTH, type GoogleProfile, type ReplyMode, type ReplySettingsView } from "@/lib/reviews/replies-types";
 import type { ReviewBusiness } from "@/lib/reviews/types";
@@ -163,17 +163,6 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
       onSaved?.();
       setNote(connectionOnly ? (!settings.locationId ? "Saved. No listing is chosen." : saved.enabled && !settings.enabled ? "Listing saved. Auto-replies were switched off because the listing changed: turn them on again in Auto-replies." : "Listing saved. Auto-replies, Google posts and Performance use this listing.") : settings.enabled ? (setup?.paidUp ? "Auto-replies are on. New reviews get a reply at the next daily check (about 10 a.m.)." : "Saved. Auto-replies start once a payment is recorded.") : "Reply settings saved. Auto-replies are off.");
     }
-  }
-
-  async function checkNow() {
-    setNote("");
-    const data = await run(url, "POST");
-    if (!data) return;
-    const settings = data.settings as ReplySettingsView;
-    const result = data.result as { posted: number; error?: string; skipped?: boolean };
-    setSetup((previous) => previous && { ...previous, settings });
-    setDraft(settings);
-    if (!result.error) setNote(result.skipped ? "A check is already running or the settings changed. Try again in a minute." : `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.`);
   }
 
   async function trySample() {
@@ -384,10 +373,6 @@ export default function ReplySettings({ business, connectionOnly = false, onSave
       </fieldset>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {!connectionOnly && <>
-          <button type="button" className={OUTLINE} disabled={!saved.enabled || !setup.paidUp || dirty || busy} onClick={checkNow}>Check for new reviews now</button>
-          <a className={PLAIN} href="https://business.google.com/reviews" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open Google reviews</a>
-        </>}
         <span className="flex-1" />
         {dirty && <button type="button" className={PLAIN} disabled={busy} onClick={() => { setDraft(saved); setConfirmed(false); setNote(""); }}>Discard changes</button>}
         <button className={PRIMARY} disabled={busy || !dirty || (needsApproval && !confirmed) || aiBlocked}>{busy ? "Saving…" : connectionOnly ? "Save listing" : "Save reply settings"}</button>

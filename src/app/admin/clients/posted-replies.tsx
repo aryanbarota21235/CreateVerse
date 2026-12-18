@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { PLAIN } from "@/lib/reviews/look";
+
+const OUTLINE = `${PLAIN} ring-1 ring-slate-200`;
 import type { ReviewBusiness } from "@/lib/reviews/types";
 import type { PostedReply } from "@/lib/reviews/auto-replies";
 import { Problem } from "../ui";
@@ -10,12 +13,15 @@ import { Problem } from "../ui";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 /** Every reply the auto-replies posted for this client, from our own records. Opening it never calls Google. */
-export default function PostedReplies({ business }: { business: ReviewBusiness }) {
+export default function PostedReplies({ business, canCheck }: { business: ReviewBusiness; canCheck: boolean }) {
+  const router = useRouter();
   const [replies, setReplies] = useState<PostedReply[] | null>(null);
   const [error, setError] = useState("");
   const [stars, setStars] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(() => {
     fetch(`/api/admin/businesses/${business.id}/replies/reviews`, { cache: "no-store" })
       .then(async (response) => {
         const body = await response.json();
@@ -24,6 +30,31 @@ export default function PostedReplies({ business }: { business: ReviewBusiness }
       })
       .catch((e: Error) => setError(e.message));
   }, [business.id]);
+
+  useEffect(load, [load]);
+
+  /** Runs the daily check now for this client: new reviews get their reply straight away. */
+  async function checkNow() {
+    setChecking(true);
+    setError("");
+    setNote("");
+    try {
+      const response = await fetch(`/api/admin/businesses/${business.id}/replies`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "The check could not run.");
+      const result = body.result as { posted: number; error?: string; skipped?: boolean };
+      if (result.error) throw new Error(result.error);
+      setNote(result.skipped ? "A check is already running or the settings changed. Try again in a minute." : `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.`);
+      if (result.posted) {
+        load();
+        router.refresh();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The check could not run.");
+    } finally {
+      setChecking(false);
+    }
+  }
 
   const list = replies ?? [];
   const shown = stars ? list.filter((r) => r.stars === stars) : list;
@@ -36,7 +67,12 @@ export default function PostedReplies({ business }: { business: ReviewBusiness }
           {replies ? `${list.length} ${list.length === 1 ? "reply" : "replies"} posted by auto-replies, newest first.` : error ? "" : "Loading…"}
         </p>
         <a href="https://business.google.com/reviews" target="_blank" rel="noreferrer" className={`${PLAIN} h-9`}><ExternalLink size={15} /> All reviews on Google</a>
+        <button type="button" className={`${OUTLINE} h-9`} disabled={!canCheck || checking} onClick={checkNow}
+          title={canCheck ? undefined : "Auto-replies must be on and paid up."}>
+          <RefreshCw size={15} className={checking ? "animate-spin" : undefined} /> {checking ? "Checking…" : "Check for new reviews now"}
+        </button>
       </div>
+      {note && <p className="mt-2 text-sm text-emerald-700">{note}</p>}
 
       {list.length > 0 && (
         <div role="radiogroup" aria-label="Star rating" className="mt-3 flex flex-wrap gap-1.5">
