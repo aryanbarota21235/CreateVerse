@@ -77,7 +77,10 @@ export function replyProvider(): Provider | undefined {
   const { REPLY_AI_API_KEY: key, REPLY_AI_MODEL: model, REPLY_AI_BASE_URL: base } = process.env;
   if (!key || !model) return undefined;
   const url = base || "https://generativelanguage.googleapis.com/v1beta/openai";
-  return { name: "Review replies", key, url: `${url.replace(/\/$/, "")}/chat/completions`, models: [model] };
+  // On Gemini, the set model goes first, then the newest Flash models on the account: Google retires
+  // old names, and a retired REPLY_AI_MODEL had quietly sent every review the backup reply.
+  const models = base ? [model] : async () => [...new Set([model, ...(await geminiModels(key))])];
+  return { name: "Review replies", key, url: `${url.replace(/\/$/, "")}/chat/completions`, models };
 }
 
 /** Models that answered "not found" are remembered for this server instance and skipped. */
