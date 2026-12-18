@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, ImagePlus, Pencil, Send, Share2, Sparkles, Trash2, Type } from "lucide-react";
-import { FIELD, LABEL, PLAIN, PRIMARY } from "@/lib/reviews/look";
+import { ExternalLink, ImagePlus, Pencil, Send, Share2, Trash2, Type } from "lucide-react";
+import { FIELD, PLAIN, PRIMARY } from "@/lib/reviews/look";
 import type { MetaState } from "@/lib/reviews/meta";
-import { MAX_AI_POSTS, MAX_LIBRARY_PHOTOS, POST_GAPS, POST_KIND_NAME, POST_TEXT_LENGTH, kindsFor, postKind, type GooglePost, type LibraryPhoto, type PostChannel, type PostKind } from "@/lib/reviews/posts-types";
+import { POST_KIND_NAME, POST_TEXT_LENGTH, kindsFor, postKind, type GooglePost, type LibraryPhoto, type PostChannel } from "@/lib/reviews/posts-types";
 import { todayIST, type Plan, type ReviewBusiness } from "@/lib/reviews/types";
 import { Pill, Problem, useAction } from "../ui";
 import { OUTLINE, ServiceStrip, clientPath } from "./parts";
+import PostPlanner from "./post-planner";
 import SocialConnection from "./social-connection";
 
 type Data = { posts: GooglePost[]; library: LibraryPhoto[]; ready: boolean; meta: MetaState | null; aiConfigured: boolean; pictureAi: boolean; paidUp: boolean };
@@ -28,38 +29,8 @@ const WORDS = {
     done: "Posted. Open it from the Posted list to check how it looks.",
   },
 } satisfies Record<PostChannel, object>;
-type Tab = "ai" | "one" | "photos";
-type View = "posted" | "waiting" | Tab;
-type Photo = { full: string; thumb: string; byAi?: boolean };
-const CARD = "space-y-3 rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.08]";
+type View = "posted" | "waiting" | "plan";
 const day = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-const GAP_WORDS: Record<number, string> = { 1: "Every day", 2: "Every 2 days", 3: "Every 3 days", 7: "Once a week" };
-
-/** Shrinks a chosen photo in the browser to a JPEG no wider or taller than `max`. */
-async function toJpeg(file: File, max: number, quality: number) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("no canvas");
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return { url: canvas.toDataURL("image/jpeg", quality), width: bitmap.width, height: bitmap.height };
-}
-
-/** A photo ready to send, or a sentence saying why it can't be used. */
-async function readPhoto(file: File): Promise<Photo | string> {
-  try {
-    const full = await toJpeg(file, 1600, 0.85);
-    if (full.width < 400 || full.height < 300) return "is too small (it needs at least 400 x 300)";
-    return { full: full.url, thumb: (await toJpeg(file, 240, 0.7)).url };
-  } catch {
-    return "could not be opened as a photo";
-  }
-}
 
 const STATUS: Record<GooglePost["status"], { label: string; tone: string }> = {
   scheduled: { label: "Scheduled", tone: "bg-sky-100 text-sky-800" },
@@ -70,7 +41,7 @@ const STATUS: Record<GooglePost["status"], { label: string; tone: string }> = {
 
 /**
  * Posts for the client's Google listing, or (channel "social") for their Instagram and Facebook Page:
- * AI makes a batch from the photo library, or you write one yourself.
+ * plan them day by day (written yourself or by AI), see what is scheduled and what has gone out.
  */
 export default function PostsTab({ business, plan, channel = "google" }: { business: ReviewBusiness; plan?: Plan; channel?: PostChannel }) {
   const social = channel === "social";
@@ -83,30 +54,6 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   // Which list is open, as in Auto-replies; null picks one from what the client has.
   const [viewPick, setViewPick] = useState<View | null>(null);
   const [note, setNote] = useState("");
-  // Make with AI
-  const [count, setCount] = useState("5");
-  const [gap, setGap] = useState("2");
-  // Google posts can be text only; null until picked, then it follows the choice.
-  const [textOnlyPick, setTextOnlyPick] = useState<boolean | null>(null);
-  const [start, setStart] = useState(todayIST());
-  const [about, setAbout] = useState("");
-  const [making, setMaking] = useState(false);
-  // Write one
-  const [kind, setKind] = useState<PostKind>(social ? "photo-text" : "text");
-  const wantsPhoto = kind !== "text";
-  const wantsText = kind !== "photo";
-  const [photo, setPhoto] = useState<Photo | null>(null);
-  const [photoNote, setPhotoNote] = useState("");
-  const [text, setText] = useState("");
-  const [byAi, setByAi] = useState(false);
-  const [aiNote, setAiNote] = useState("");
-  const [date, setDate] = useState(todayIST());
-  const [drafting, setDrafting] = useState(false);
-  const [pictureIdea, setPictureIdea] = useState("");
-  const [picturing, setPicturing] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  // Photos
-  const [uploading, setUploading] = useState("");
   // Edit a waiting post
   const [editing, setEditing] = useState<{ id: string; text: string; date: string } | null>(null);
   const { run, busy, error } = useAction();
@@ -122,103 +69,6 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
     }
   }, [api]);
   useEffect(() => { load(); }, [load]);
-
-  async function makeWithAi(event: React.FormEvent) {
-    event.preventDefault();
-    setNote("");
-    setMaking(true);
-    const result = await run(api("/ai"), "POST", { count: Number(count), gap: Number(gap), start, note: about, textOnly: aiTextOnly });
-    setMaking(false);
-    if (!result) return;
-    const made = (result.posts as GooglePost[]).length;
-    setNote(`${made} ${made === 1 ? "post" : "posts"} written and scheduled. Read them here; edit or delete any before its date.`);
-    setAbout("");
-    setViewPick("waiting");
-    await load();
-  }
-
-  async function choosePhoto(file?: File) {
-    setPhotoNote("");
-    if (!file) return;
-    const result = await readPhoto(file);
-    if (typeof result === "string") setPhotoNote(`That photo ${result}. Choose another one.`);
-    else setPhoto(result);
-  }
-
-  /** AI makes a picture from the idea typed (or from the post text). It is only shown here; nothing is saved until the post is scheduled. */
-  async function makePicture() {
-    setPicturing(true);
-    setPhotoNote("");
-    setNote("");
-    const result = await run(api("/picture"), "POST", { idea: pictureIdea.trim() || text.trim().slice(0, 300) });
-    if (typeof result?.image === "string") {
-      // Through the same shrink-and-check path as a chosen photo, so Google gets a JPEG of the right size.
-      const blob = await fetch(result.image).then((r) => r.blob()).catch(() => null);
-      const made = blob ? await readPhoto(new File([blob], "ai-picture")) : "could not be opened as a photo";
-      if (typeof made === "string") setPhotoNote(`The AI picture ${made}. Try again.`);
-      else {
-        setPhoto({ ...made, byAi: true });
-        if (fileInput.current) fileInput.current.value = "";
-      }
-    }
-    setPicturing(false);
-  }
-
-  async function draft() {
-    setDrafting(true);
-    setNote("");
-    const result = await run(api("/caption"), "POST", { note: aiNote });
-    setDrafting(false);
-    if (typeof result?.text === "string") {
-      setText(result.text);
-      setByAi(true);
-    }
-  }
-
-  async function scheduleOne(event: React.FormEvent) {
-    event.preventDefault();
-    if ((wantsPhoto && !photo) || (wantsText && !text.trim())) return;
-    setNote("");
-    const result = await run(api(), "POST", {
-      date, text: wantsText ? text : "", writtenBy: wantsText && byAi ? "ai" : "admin",
-      ...(wantsPhoto && photo ? { photo: photo.full, thumb: photo.thumb, aiPicture: Boolean(photo.byAi) } : {}),
-    });
-    if (!result) return;
-    setPhoto(null);
-    setPictureIdea("");
-    setText("");
-    setByAi(false);
-    setAiNote("");
-    if (fileInput.current) fileInput.current.value = "";
-    const when = date === todayIST() ? "It goes out at the next daily run (about 10 a.m.); press Post now to send it straight away." : `It goes out on ${day(date)} at about 10 a.m.`;
-    setNote(`Saved. ${when}${data?.paidUp ? "" : " Record a payment first, or it will wait."}`);
-    setViewPick("waiting");
-    await load();
-  }
-
-  async function addPhotos(files: FileList | null) {
-    if (!files?.length) return;
-    setNote("");
-    const skipped: string[] = [];
-    let added = 0;
-    for (const [i, file] of [...files].entries()) {
-      setUploading(`Adding photo ${i + 1} of ${files.length}…`);
-      const result = await readPhoto(file);
-      if (typeof result === "string") { skipped.push(`${file.name} ${result}`); continue; }
-      if (await run(api("/library"), "POST", { photo: result.full, thumb: result.thumb })) added++;
-      else { skipped.push(`${file.name} was not saved`); break; }
-    }
-    setUploading("");
-    setNote(`${added} ${added === 1 ? "photo" : "photos"} added.${skipped.length ? ` Skipped: ${skipped.join("; ")}.` : ""}`);
-    await load();
-  }
-
-  async function removePhoto(entry: LibraryPhoto) {
-    if (!confirm("Remove this photo from the library?")) return;
-    setNote("");
-    await run(api(`/library/${entry.id}`), "DELETE");
-    await load();
-  }
 
   async function postNow(post: GooglePost) {
     if (!confirm(`Post this on ${business.name}'s ${words.place} now?`)) return;
@@ -256,15 +106,11 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
 
   const waiting = data.posts.filter((p) => p.status !== "posted").sort((a, b) => a.date.localeCompare(b.date));
   const done = data.posts.filter((p) => p.status === "posted").sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? ""));
-  const photos = data.library;
-  // Text only is the default for a Google client with no photos yet.
-  const aiTextOnly = !social && (textOnlyPick ?? photos.length === 0);
   const last = waiting.filter((p) => p.status === "scheduled").at(-1)?.date;
   const failed = waiting.filter((p) => p.status === "failed").length;
   const scheduled = waiting.length - failed;
-  const view: View = viewPick ?? (done.length ? "posted" : waiting.length ? "waiting" : "one");
-  const tab = view;
-  const views: [View, string][] = [["posted", `Posted (${done.length})`], ["waiting", `Scheduled (${waiting.length})`], ["one", "Write a post"], ["ai", "Make with AI"], ["photos", `Photos (${photos.length})`]];
+  const view: View = viewPick ?? (done.length ? "posted" : waiting.length ? "waiting" : "plan");
+  const views: [View, string][] = [["posted", `Posted (${done.length})`], ["waiting", `Scheduled (${waiting.length})`], ["plan", "Plan posts"]];
 
   return (
     <>
@@ -286,152 +132,18 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
         </div>
       </div>
       <ol className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-600">
-        <li><b>1.</b> Write a post yourself, or let AI make several.</li>
+        <li><b>1.</b> In <b>Plan posts</b>, pick the dates and write each post (or let AI write it).</li>
         <li><b>2.</b> It waits in <b>Scheduled</b> with its date.</li>
         <li><b>3.</b> On that date at about 10 a.m. it goes to the {words.place} by itself{social ? "" : " (under Updates)"}. <b>Post now</b> sends one at once.</li>
       </ol>
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">{note}</p>}
       <Problem message={error || loadError || undefined} />
 
-      {(view === "one" || view === "ai" || view === "photos") && (
-      <div className="max-w-2xl">
-
-      {tab === "ai" && (
-        <form onSubmit={makeWithAi} className={`${CARD} mt-3`}>
-          <p className="text-sm text-slate-600">AI writes the posts{aiTextOnly ? " as text only" : ", takes photos from this client’s photo library"}, and spreads them over dates. They go out by themselves on their dates. You read them in Scheduled and can edit or delete any.</p>
-          {!data.aiConfigured && <p className="text-xs font-medium text-amber-800">AI isn’t set up on the server yet (GEMINI_API_KEY in Vercel). Use Write a post for now.</p>}
-          {!social && (
-            <div role="radiogroup" aria-label="Posts with photos or text only" className="mt-3 flex flex-wrap gap-1.5">
-              {([[false, "With photos"], [true, "Text only"]] as const).map(([only, label]) => (
-                <button key={label} type="button" role="radio" aria-checked={aiTextOnly === only} onClick={() => setTextOnlyPick(only)}
-                  className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${aiTextOnly === only ? "border-accent bg-sky-50 text-accent-dim" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {data.aiConfigured && !aiTextOnly && photos.length === 0 && (
-            <p className="rounded-xl bg-sky-50 px-3.5 py-3 text-sm text-sky-900 ring-1 ring-sky-200">
-              First add this client’s photos. <button type="button" onClick={() => setViewPick("photos")} className="font-semibold underline">Open Photos</button>
-            </p>
-          )}
-          <fieldset disabled={busy || !data.aiConfigured || (!aiTextOnly && photos.length === 0)} className="mt-3 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="ai-count" className={LABEL}>How many posts</label>
-                <select id="ai-count" className={FIELD} value={count} onChange={(e) => setCount(e.target.value)}>
-                  {Array.from({ length: MAX_AI_POSTS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="ai-gap" className={LABEL}>How often</label>
-                <select id="ai-gap" className={FIELD} value={gap} onChange={(e) => setGap(e.target.value)}>
-                  {POST_GAPS.map((g) => <option key={g} value={g}>{GAP_WORDS[g]}</option>)}
-                </select>
-              </div>
-              <div className="col-span-2">
-                <label htmlFor="ai-start" className={LABEL}>First post on</label>
-                <input id="ai-start" type="date" required className={FIELD} min={todayIST()} value={start} onChange={(e) => setStart(e.target.value)} />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="ai-about" className={LABEL}>What should they be about? (optional)</label>
-              <textarea id="ai-about" rows={2} className={FIELD} maxLength={400} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="Example: winter collection, 10% off till 31 December, wedding season orders open" />
-              <p className="mt-1 text-xs text-slate-500">Leave empty and AI writes about the business in general. It only mentions offers or prices you type here.{last ? ` Posts are already scheduled up to ${day(last)}.` : ""}</p>
-            </div>
-            <button className={PRIMARY}><Sparkles size={16} /> {making ? "Writing…" : `Make ${count} ${count === "1" ? "post" : "posts"}`}</button>
-            {!aiTextOnly && photos.length > 0 && photos.length < Number(count) && <p className="text-xs text-slate-500">The library has {photos.length} {photos.length === 1 ? "photo" : "photos"}, so photos will repeat. Add more in Photos for variety.</p>}
-          </fieldset>
-        </form>
-      )}
-
-      {tab === "one" && (
-        <form onSubmit={scheduleOne} className={`${CARD} mt-3`}>
-          <fieldset disabled={busy} className="space-y-3">
-            <div>
-              <span className={LABEL}>Kind of post</span>
-              <div role="radiogroup" aria-label="Kind of post" className="flex flex-wrap gap-1.5">
-                {kinds.map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                    className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-accent bg-sky-50 text-accent-dim" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
-                    {POST_KIND_NAME[k]}
-                  </button>
-                ))}
-              </div>
-              {kind === "photo" && !social && <p className="mt-1 text-xs text-amber-800">Google may refuse a post with no text. If it does, the post shows as failed and you can add a line of text.</p>}
-            </div>
-            {wantsPhoto && <div>
-              <span className={LABEL}>Photo</span>
-              <div className="flex flex-wrap items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {photo && (photo.byAi
-                  ? <img src={photo.full} alt="Picture made by AI" className="h-44 w-auto max-w-full rounded-xl object-cover ring-1 ring-slate-200" />
-                  : <img src={photo.thumb} alt="Chosen photo" className="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200" />)}
-                <input ref={fileInput} id="post-photo" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => choosePhoto(e.target.files?.[0])} />
-                <label htmlFor="post-photo" className={`${OUTLINE} cursor-pointer`}><ImagePlus size={15} /> {photo ? "Change photo" : "Choose photo"}</label>
-              </div>
-              {photoNote && <p className="mt-1 text-xs font-medium text-rose-700">{photoNote}</p>}
-              <div className="mt-3 rounded-xl bg-slate-50 p-3">
-                <label htmlFor="post-picture-idea" className="mb-1 block text-xs font-semibold text-slate-600">Or let AI make a picture{data.pictureAi ? "" : " (not set up yet)"}</label>
-                <div className="flex flex-wrap gap-2">
-                  <input id="post-picture-idea" className={`${FIELD} min-w-48 flex-1`} maxLength={300} disabled={!data.pictureAi} value={pictureIdea} onChange={(e) => setPictureIdea(e.target.value)} placeholder="What should it show? e.g. a box of fresh kaju katli on the counter" />
-                  <button type="button" className={OUTLINE} disabled={!data.pictureAi || picturing} onClick={makePicture}><Sparkles size={15} /> {picturing ? "Making… up to a minute" : photo?.byAi ? "Make another" : "Make picture"}</button>
-                </div>
-                <p className="mt-1.5 text-xs text-slate-500">
-                  {data.pictureAi
-                    ? "Each press makes one picture and costs about ₹3 on the Gemini key. Left empty, it follows the post text. An AI picture is made up: use it only if it shows what this business really offers."
-                    : "Needs GEMINI_API_KEY on the server, with billing turned on. Until then, choose a photo."}
-                </p>
-              </div>
-            </div>}
-            {wantsText && <><div>
-              <label htmlFor="post-text" className={LABEL}>Post text</label>
-              <textarea id="post-text" rows={5} className={FIELD} maxLength={POST_TEXT_LENGTH} value={text} placeholder="Write or paste your post here (from ChatGPT or anywhere). Or let AI draft it below."
-                onChange={(e) => { setText(e.target.value); if (!e.target.value) setByAi(false); }} />
-              <p className="mt-1 text-xs text-slate-500">{text.length}/{POST_TEXT_LENGTH}. {words.textHint}</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3">
-              <label htmlFor="post-ai-note" className="mb-1 block text-xs font-semibold text-slate-600">Or let AI write it{data.aiConfigured ? "" : " (not set up yet)"}</label>
-              <div className="flex flex-wrap gap-2">
-                <input id="post-ai-note" className={`${FIELD} min-w-48 flex-1`} maxLength={300} disabled={!data.aiConfigured} value={aiNote} onChange={(e) => setAiNote(e.target.value)} placeholder="What is the post about? e.g. new Diwali sweets box" />
-                <button type="button" className={OUTLINE} disabled={!data.aiConfigured || drafting} onClick={draft}><Sparkles size={15} /> {drafting ? "Writing…" : text ? "Write again with AI" : "Write with AI"}</button>
-              </div>
-            </div></>}
-            <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label htmlFor="post-date" className={LABEL}>Post on</label>
-                <input id="post-date" type="date" required className={FIELD} min={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} />
-              </div>
-              <button className={PRIMARY} disabled={busy || (wantsPhoto && !photo) || (wantsText && !text.trim()) || !date}>{busy && !drafting && !picturing ? "Saving…" : "Schedule post"}</button>
-            </div>
-          </fieldset>
-        </form>
-      )}
-
-      {tab === "photos" && (
-        <div className={`${CARD} mt-3`}>
-          <p className="text-sm text-slate-600">This client’s own photos (shop, products, team, work done). AI posts use them in turn, least used first. Up to {MAX_LIBRARY_PHOTOS}.</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <input id="library-photos" type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy || Boolean(uploading)} onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
-            <label htmlFor="library-photos" className={`${PRIMARY} cursor-pointer ${uploading ? "pointer-events-none opacity-60" : ""}`}><ImagePlus size={16} /> Add photos</label>
-            {uploading && <span className="text-sm text-slate-600">{uploading}</span>}
-          </div>
-          {photos.length === 0 ? <p className="text-sm text-slate-500">No photos yet. Choose several at once.</p> : (
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
-              {photos.map((entry) => (
-                <li key={entry.id} className="relative">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={entry.thumb} alt="" className="aspect-square w-full rounded-xl object-cover ring-1 ring-slate-200" />
-                  <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 text-[10px] font-semibold text-white">used {entry.uses}×</span>
-                  <button type="button" aria-label="Remove photo" disabled={busy} onClick={() => removePhoto(entry)} className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow hover:text-rose-700"><Trash2 size={14} /></button>
-                </li>
-              ))}
-            </ul>
-          )}
+      {view === "plan" && (
+        <div className="max-w-3xl">
+          <PostPlanner api={api} kinds={kinds} textHint={words.textHint} aiConfigured={data.aiConfigured} pictureAi={data.pictureAi} paidUp={data.paidUp}
+            lastScheduled={last} onDone={async (message, all) => { setNote(message); if (all) setViewPick("waiting"); await load(); }} />
         </div>
-      )}
-
-      </div>
       )}
 
       {view === "waiting" && (
@@ -480,7 +192,7 @@ function PostList({ title, empty, posts, children, editing, setEditing, onSave, 
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className={`rounded-full px-2 py-px font-semibold ${STATUS[post.status].tone}`}>{STATUS[post.status].label}</span>
-                    {post.status === "posted" && post.postedAt ? `on ${day(post.postedAt)}` : `for ${day(post.date)}`}
+                    {post.status === "posted" && post.postedAt ? `on ${new Date(post.postedAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}` : `for ${day(post.date)}`}
                     <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{POST_KIND_NAME[postKind(post)]}</span>
                     {post.text && <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">{post.writtenBy === "ai" ? "AI text" : "Written by you"}</span>}
                     {post.aiPicture && <span className="rounded-full bg-slate-100 px-2 py-px text-slate-600">AI picture</span>}
