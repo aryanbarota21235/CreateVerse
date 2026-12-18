@@ -89,7 +89,7 @@ export default function PostedReplies({ business, canCheck }: { business: Review
       if (!response.ok) throw new Error(body.error || "The check could not run.");
       const result = body.result as { posted: number; error?: string; skipped?: boolean };
       if (result.error) throw new Error(result.error);
-      setNote(result.skipped ? "A check is already running or the settings changed. Try again in a minute." : `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.`);
+      setNote(result.skipped ? "A check is already running or the settings changed. Try again in a minute." : result.posted ? `Check complete. ${result.posted} ${result.posted === 1 ? "reply" : "replies"} posted.` : "Check complete. Google has no new review without a reply yet. A review written in the last few hours can take a while to reach Google’s system; the next daily check picks it up.");
       if (result.posted) {
         load();
         router.refresh();

@@ -149,17 +149,26 @@ export function publishGoogleReply(accessToken: string, profile: ProfileId, revi
 }
 
 /** A photo post ("update") on the listing. Google fetches the photo from photoUrl, which must be public. */
-export function publishGooglePost(accessToken: string, { accountId, locationId }: ProfileId, post: { summary: string; photoUrl: string; languageCode: string }, signal: AbortSignal) {
+export async function publishGooglePost(accessToken: string, { accountId, locationId }: ProfileId, post: { summary: string; photoUrl: string; languageCode: string }, signal: AbortSignal) {
   if (!validGoogleId(accountId) || !validGoogleId(locationId)) throw new Error("Invalid Google Business Profile ID.");
-  return googleRequest<{ name?: string; searchUrl?: string; state?: string }>(accessToken, `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/localPosts`, signal, {
+  const send = (callButton: boolean) => googleRequest<{ name?: string; searchUrl?: string; state?: string }>(accessToken, `${REVIEW_API}/accounts/${accountId}/locations/${locationId}/localPosts`, signal, {
     method: "POST",
     // A post is a photo with text, a photo alone or text alone: only what it has is sent.
     body: JSON.stringify({
       languageCode: post.languageCode, topicType: "STANDARD",
       ...(post.summary ? { summary: post.summary } : {}),
       ...(post.photoUrl ? { media: [{ mediaFormat: "PHOTO", sourceUrl: post.photoUrl }] } : {}),
+      // "Call now" under the post: Google dials the listing's own phone number.
+      ...(callButton ? { callToAction: { actionType: "CALL" } } : {}),
     }),
   });
+  try {
+    return await send(true);
+  } catch (error) {
+    // A listing with no phone number refuses the button: post without it rather than not at all.
+    if (error instanceof GoogleRequestError && error.status === 400) return send(false);
+    throw error;
+  }
 }
 
 // ---------- performance (Business Profile Performance API) ----------

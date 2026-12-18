@@ -29,7 +29,7 @@ const WORDS = {
   },
 } satisfies Record<PostChannel, object>;
 type Tab = "ai" | "one" | "photos";
-type View = "posted" | "waiting" | "make";
+type View = "posted" | "waiting" | Tab;
 type Photo = { full: string; thumb: string; byAi?: boolean };
 const CARD = "space-y-3 rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.08]";
 const day = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -80,7 +80,6 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const api = useCallback((path = "") => `/api/admin/businesses/${business.id}/posts${path}${social ? "?channel=social" : ""}`, [business.id, social]);
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [tab, setTab] = useState<Tab>("ai");
   // Which list is open, as in Auto-replies; null picks one from what the client has.
   const [viewPick, setViewPick] = useState<View | null>(null);
   const [note, setNote] = useState("");
@@ -93,7 +92,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const [about, setAbout] = useState("");
   const [making, setMaking] = useState(false);
   // Write one
-  const [kind, setKind] = useState<PostKind>("photo-text");
+  const [kind, setKind] = useState<PostKind>(social ? "photo-text" : "text");
   const wantsPhoto = kind !== "text";
   const wantsText = kind !== "photo";
   const [photo, setPhoto] = useState<Photo | null>(null);
@@ -260,12 +259,12 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const photos = data.library;
   // Text only is the default for a Google client with no photos yet.
   const aiTextOnly = !social && (textOnlyPick ?? photos.length === 0);
-  const tabs: [Tab, string][] = [["ai", "Make with AI"], ["one", "Write one"], ["photos", `Photos (${photos.length})`]];
   const last = waiting.filter((p) => p.status === "scheduled").at(-1)?.date;
   const failed = waiting.filter((p) => p.status === "failed").length;
   const scheduled = waiting.length - failed;
-  const view: View = viewPick ?? (done.length ? "posted" : waiting.length ? "waiting" : "make");
-  const views: [View, string][] = [["posted", `${words.posted} (${done.length})`], ["waiting", `Waiting to go out (${waiting.length})`], ["make", "Make posts"]];
+  const view: View = viewPick ?? (done.length ? "posted" : waiting.length ? "waiting" : "one");
+  const tab = view;
+  const views: [View, string][] = [["posted", `Posted (${done.length})`], ["waiting", `Scheduled (${waiting.length})`], ["one", "Write a post"], ["ai", "Make with AI"], ["photos", `Photos (${photos.length})`]];
 
   return (
     <>
@@ -285,27 +284,22 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
             </button>
           ))}
         </div>
-        <p className="text-[13px] text-slate-500">Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
       </div>
+      <ol className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-600">
+        <li><b>1.</b> Write a post yourself, or let AI make several.</li>
+        <li><b>2.</b> It waits in <b>Scheduled</b> with its date.</li>
+        <li><b>3.</b> On that date at about 10 a.m. it goes to the {words.place} by itself{social ? "" : " (under Updates)"}. <b>Post now</b> sends one at once.</li>
+      </ol>
       {note && <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">{note}</p>}
       <Problem message={error || loadError || undefined} />
 
-      {view === "make" && (
+      {(view === "one" || view === "ai" || view === "photos") && (
       <div className="max-w-2xl">
-      <p className="text-[13px] text-slate-500">{words.intro}</p>
-      <div role="tablist" aria-label="Add posts" className="mt-3 flex gap-1 rounded-xl bg-white p-1 ring-1 ring-[#102A43]/[0.08]">
-        {tabs.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`h-9 flex-1 rounded-lg px-2 text-sm font-semibold ${tab === key ? "bg-[#102A43] text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-            {label}
-          </button>
-        ))}
-      </div>
 
       {tab === "ai" && (
         <form onSubmit={makeWithAi} className={`${CARD} mt-3`}>
-          <p className="text-sm text-slate-600">AI writes the posts{aiTextOnly ? " as text only" : ", takes photos from this client’s photo library"}, and spreads them over dates. They go out by themselves on their dates. You read them in the list below and can edit or delete any.</p>
-          {!data.aiConfigured && <p className="text-xs font-medium text-amber-800">AI isn’t set up on the server yet (GEMINI_API_KEY in Vercel). Use Write one for now.</p>}
+          <p className="text-sm text-slate-600">AI writes the posts{aiTextOnly ? " as text only" : ", takes photos from this client’s photo library"}, and spreads them over dates. They go out by themselves on their dates. You read them in Scheduled and can edit or delete any.</p>
+          {!data.aiConfigured && <p className="text-xs font-medium text-amber-800">AI isn’t set up on the server yet (GEMINI_API_KEY in Vercel). Use Write a post for now.</p>}
           {!social && (
             <div role="radiogroup" aria-label="Posts with photos or text only" className="mt-3 flex flex-wrap gap-1.5">
               {([[false, "With photos"], [true, "Text only"]] as const).map(([only, label]) => (
@@ -318,7 +312,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
           )}
           {data.aiConfigured && !aiTextOnly && photos.length === 0 && (
             <p className="rounded-xl bg-sky-50 px-3.5 py-3 text-sm text-sky-900 ring-1 ring-sky-200">
-              First add this client’s photos. <button type="button" onClick={() => setTab("photos")} className="font-semibold underline">Open Photos</button>
+              First add this client’s photos. <button type="button" onClick={() => setViewPick("photos")} className="font-semibold underline">Open Photos</button>
             </p>
           )}
           <fieldset disabled={busy || !data.aiConfigured || (!aiTextOnly && photos.length === 0)} className="mt-3 space-y-3">
@@ -392,7 +386,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
             </div>}
             {wantsText && <><div>
               <label htmlFor="post-text" className={LABEL}>Post text</label>
-              <textarea id="post-text" rows={5} className={FIELD} maxLength={POST_TEXT_LENGTH} value={text} placeholder="Write it yourself, or let AI draft it below and then edit."
+              <textarea id="post-text" rows={5} className={FIELD} maxLength={POST_TEXT_LENGTH} value={text} placeholder="Write or paste your post here (from ChatGPT or anywhere). Or let AI draft it below."
                 onChange={(e) => { setText(e.target.value); if (!e.target.value) setByAi(false); }} />
               <p className="mt-1 text-xs text-slate-500">{text.length}/{POST_TEXT_LENGTH}. {words.textHint}</p>
             </div>
@@ -441,7 +435,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
       )}
 
       {view === "waiting" && (
-      <PostList first title="Waiting to go out" empty="Nothing is scheduled." posts={waiting} editing={editing} setEditing={setEditing} onSave={saveEdit} busy={busy}>
+      <PostList first title="Scheduled" empty="Nothing is scheduled. Write a post or make some with AI." posts={waiting} editing={editing} setEditing={setEditing} onSave={saveEdit} busy={busy}>
         {(post) => (
           <>
             <button type="button" className={`${OUTLINE} h-9`} disabled={busy || !data.ready || post.status === "posting"} onClick={() => postNow(post)}><Send size={14} /> {post.status === "failed" ? "Try again now" : "Post now"}</button>
