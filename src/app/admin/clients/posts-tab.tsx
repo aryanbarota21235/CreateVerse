@@ -25,10 +25,11 @@ const WORDS = {
     title: "Instagram and Facebook", icon: Share2, place: "Instagram and Facebook Page", posted: "Posted",
     intro: "A post goes to the client’s Facebook Page and to their Instagram, as a photo with a caption or a photo only. Scheduled posts go out by themselves at about 10 a.m. on their date.",
     textHint: "Hashtags are fine here. A very tall or very wide photo is cut to fit Instagram.",
-    done: "Posted. Open it from the list below to check how it looks.",
+    done: "Posted. Open it from the Posted list to check how it looks.",
   },
 } satisfies Record<PostChannel, object>;
 type Tab = "ai" | "one" | "photos";
+type View = "posted" | "waiting" | "make";
 type Photo = { full: string; thumb: string; byAi?: boolean };
 const CARD = "space-y-3 rounded-2xl bg-white p-4 ring-1 ring-[#102A43]/[0.08]";
 const day = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -80,6 +81,8 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<Tab>("ai");
+  // Which list is open, as in Auto-replies; null picks one from what the client has.
+  const [viewPick, setViewPick] = useState<View | null>(null);
   const [note, setNote] = useState("");
   // Make with AI
   const [count, setCount] = useState("5");
@@ -129,8 +132,9 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
     setMaking(false);
     if (!result) return;
     const made = (result.posts as GooglePost[]).length;
-    setNote(`${made} ${made === 1 ? "post" : "posts"} written and scheduled. Read them below; edit or delete any before its date.`);
+    setNote(`${made} ${made === 1 ? "post" : "posts"} written and scheduled. Read them here; edit or delete any before its date.`);
     setAbout("");
+    setViewPick("waiting");
     await load();
   }
 
@@ -189,6 +193,7 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
     if (fileInput.current) fileInput.current.value = "";
     const when = date === todayIST() ? "It goes out at the next daily run (about 10 a.m.); press Post now to send it straight away." : `It goes out on ${day(date)} at about 10 a.m.`;
     setNote(`Saved. ${when}${data?.paidUp ? "" : " Record a payment first, or it will wait."}`);
+    setViewPick("waiting");
     await load();
   }
 
@@ -259,6 +264,8 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
   const last = waiting.filter((p) => p.status === "scheduled").at(-1)?.date;
   const failed = waiting.filter((p) => p.status === "failed").length;
   const scheduled = waiting.length - failed;
+  const view: View = viewPick ?? (done.length ? "posted" : waiting.length ? "waiting" : "make");
+  const views: [View, string][] = [["posted", `${words.posted} (${done.length})`], ["waiting", `Waiting to go out (${waiting.length})`], ["make", "Make posts"]];
 
   return (
     <>
@@ -269,8 +276,22 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
         : !data.ready && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">Connect the client’s Google account and choose the listing first, in <Link href={clientPath(business.id)} className="font-semibold underline">Overview → Google connection</Link>. You can prepare posts now; they go out once Google is connected.</p>}
       {data.ready && !data.paidUp && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900 ring-1 ring-amber-200">No payment covers today. Posts wait until a <Link href={clientPath(business.id, "payments")} className="font-semibold underline">payment is recorded</Link>.</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-      <div className="lg:order-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div role="tablist" aria-label={words.title} className="flex flex-wrap gap-1 rounded-xl bg-white p-1 ring-1 ring-[#102A43]/[0.08]">
+          {views.map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => { setViewPick(key); setNote(""); }}
+              className={`h-9 rounded-lg px-3.5 text-sm font-semibold ${view === key ? "bg-[#102A43] text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[13px] text-slate-500">Scheduled posts go out by themselves at about 10 a.m. on their date.</p>
+      </div>
+      {note && <p role="status" className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">{note}</p>}
+      <Problem message={error || loadError || undefined} />
+
+      {view === "make" && (
+      <div className="max-w-2xl">
       <p className="text-[13px] text-slate-500">{words.intro}</p>
       <div role="tablist" aria-label="Add posts" className="mt-3 flex gap-1 rounded-xl bg-white p-1 ring-1 ring-[#102A43]/[0.08]">
         {tabs.map(([key, label]) => (
@@ -417,11 +438,9 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
       )}
 
       </div>
+      )}
 
-      <div className="min-w-0 lg:order-1">
-      {note && <p role="status" className="mb-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200">{note}</p>}
-      <Problem message={error || loadError || undefined} />
-
+      {view === "waiting" && (
       <PostList first title="Waiting to go out" empty="Nothing is scheduled." posts={waiting} editing={editing} setEditing={setEditing} onSave={saveEdit} busy={busy}>
         {(post) => (
           <>
@@ -431,15 +450,16 @@ export default function PostsTab({ business, plan, channel = "google" }: { busin
           </>
         )}
       </PostList>
-      <PostList title={words.posted} empty="No posts have gone out yet." posts={done}>
+      )}
+      {view === "posted" && (
+      <PostList first title={words.posted} empty="No posts have gone out yet." posts={done}>
         {(post) => <>
           {post.googleUrl && <a className={`${PLAIN} h-9`} href={post.googleUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Google</a>}
           {post.sent?.facebook && <a className={`${PLAIN} h-9`} href={post.sent.facebook} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Facebook</a>}
           {post.sent?.instagram && <a className={`${PLAIN} h-9`} href={post.sent.instagram} target="_blank" rel="noreferrer"><ExternalLink size={14} /> View on Instagram</a>}
         </>}
       </PostList>
-      </div>
-      </div>
+      )}
     </>
   );
 }
